@@ -27,7 +27,9 @@ export async function startMatch(
   input: { commandId: string },
 ): Promise<{ started: true }> {
   const command = { id: input.commandId, type: 'match.start', payload: {} };
-  return runCommand(deps, roomId, token, command, async ({ tx, room, session, now }) => {
+  /** Set only when this call started the match, not when it repeats an earlier answer. */
+  let started: { untimed: boolean } | undefined;
+  const response = await runCommand(deps, roomId, token, command, async ({ tx, room, session, now }) => {
     requireHost(room, session.seat);
     requireStatus(room, 'lobby');
     const seats = await listSeats(tx, roomId);
@@ -49,8 +51,11 @@ export async function startMatch(
     await tx.query("UPDATE rooms SET status = 'in-match', updated_at = $2 WHERE id = $1", [roomId, now]);
     // Someone already missing must still pause this match, once their grace is over.
     await tx.query('UPDATE seats SET gone = false WHERE room_id = $1', [roomId]);
+    started = { untimed: room.untimed };
     return { started: true as const };
   });
+  if (started) deps.analytics?.room(roomId, { name: 'match_started', ...started });
+  return response;
 }
 
 /** Host only, after a match: the same five seats return to the lobby and must ready up again. */
@@ -61,14 +66,18 @@ export async function rematch(
   input: { commandId: string },
 ): Promise<{ rematch: true }> {
   const command = { id: input.commandId, type: 'room.rematch', payload: {} };
-  return runCommand(deps, roomId, token, command, async ({ tx, room, session, now }) => {
+  let again = false;
+  const response = await runCommand(deps, roomId, token, command, async ({ tx, room, session, now }) => {
     requireHost(room, session.seat);
     requireStatus(room, 'finished');
     await tx.query("UPDATE rooms SET status = 'lobby', updated_at = $2 WHERE id = $1", [roomId, now]);
     await tx.query('UPDATE seats SET ready = false WHERE room_id = $1', [roomId]);
     await extendSessions(tx, roomId, now);
+    again = true;
     return { rematch: true as const };
   });
+  if (again) deps.analytics?.room(roomId, { name: 'rematch_started' });
+  return response;
 }
 
 export type BallotResponse =

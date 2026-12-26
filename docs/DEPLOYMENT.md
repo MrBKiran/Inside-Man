@@ -1,8 +1,60 @@
 # Deployment
 
+There are two ways to run the game in public: on free hosting (next section), or with Docker on a computer you control (from step 1).
+
 The production setup is three containers: the game server (which also serves the web client), PostgreSQL, and [Caddy](https://caddyserver.com) for HTTPS. Only Caddy is reachable from outside. It runs on any computer with Docker, including a Windows PC with Docker Desktop. All of the software is free.
 
 You need Docker, Git and Node.js (for the `npm run prod:*` commands, which need no `npm ci`).
+
+## Free hosting without a payment card: Render, Neon and PostHog
+
+[Render](https://render.com) runs the game from this repository's `Dockerfile`, [Neon](https://neon.com) holds the database, [PostHog](https://posthog.com) shows usage, and [UptimeRobot](https://uptimerobot.com) keeps the game awake. All four have free plans. If any step asks for a card, stop there.
+
+Make the GitHub repository private first (GitHub > the repository > Settings > General > Danger Zone > Change visibility): the answers to the three decks are in the code.
+
+### 1. Database (Neon)
+
+1. Sign up, then create a project named `inside-man` in **AWS Asia Pacific (Singapore)**.
+2. Click **Connect**, and copy the connection string that starts with `postgresql://`. It contains the password: paste it only into Render.
+
+### 2. Analytics (PostHog, optional)
+
+1. Sign up. The free plan has one project per organization; if you already use yours for something else, create a second organization for this game.
+2. Under **Settings > Project**, copy the **Project token** (starts with `phc_`) and note whether your address is `us.posthog.com` or `eu.posthog.com`.
+
+### 3. The game (Render)
+
+1. Sign up with GitHub, then **New > Web Service** and pick the `Inside-Man` repository.
+2. Set **Language** to `Docker`, **Branch** to `main`, **Region** to `Singapore` and **Instance Type** to `Free`.
+3. Add these environment variables:
+
+| Key | Value |
+| --- | --- |
+| `DATABASE_URL` | The Neon connection string |
+| `POSTHOG_KEY` | The PostHog project token (leave the variable out to send nothing) |
+| `POSTHOG_HOST` | Only for an EU account: `https://eu.i.posthog.com` |
+
+4. Under **Advanced**, set **Health Check Path** to `/ping`.
+5. Click **Deploy Web Service**. The first build takes a few minutes. The game is then at the `https://….onrender.com` address shown at the top.
+
+The server takes its own address from Render, and applies database migrations each time it starts. Every push to `main` deploys again; running matches pause, and their hosts resume them.
+
+### 4. Keep it awake (UptimeRobot)
+
+Add an **HTTP(s)** monitor for `https://<your address>/ping` every 5 minutes. Use `/ping`, not `/health`: `/health` reads the database, which would never sleep and would use up Neon's free hours before the month ends.
+
+Open `https://<your address>/health` yourself after a deploy. It answers `{"status":"ok"}` when the database is reachable.
+
+### What the free plans limit
+
+| Service | Limit | What it means here |
+| --- | --- | --- |
+| Render | 750 instance hours a month, shared by all free services in the account | One game awake all month uses up to 744. A second always-awake free service would get both suspended. |
+| Render | Free services may restart at any time | Matches pause and the host resumes them. |
+| Neon | 100 compute hours a month, asleep after 5 idle minutes | About 400 hours of play. The server stops querying two minutes after the last player leaves. |
+| Neon | 1 GB, about 6 hours of restore history | Enough for this game, whose rooms are deleted after a day. |
+
+Do not run a second instance: live updates and rate limits are held in one server's memory.
 
 ## 1. Decide where it runs
 
@@ -88,6 +140,22 @@ npm run prod:restore -- backups/<backup from before the update>.dump --yes
 ```
 
 A restore takes a safety backup first, then replaces the whole database. If it stops part way, restore the `before-restore` file it just saved.
+
+## Usage counts
+
+With `POSTHOG_KEY` set, the server sends these events to PostHog. The browser loads no analytics code, sets no analytics cookie and records nothing.
+
+| Event | Properties |
+| --- | --- |
+| `page_viewed` | `screen` (home, join, rejoin, room), `device` (phone, tablet, desktop). Page loads only, not moves within the page. |
+| `room_created` | `untimed` |
+| `player_joined` | `players`, the number now seated |
+| `match_started` | `untimed` |
+| `match_paused` | `reason` (host, disconnect, quorum) |
+| `match_finished` | `ranked`, `untimed` |
+| `rematch_started`, `seat_recovered` | none |
+
+Events of one room share a scrambled ID, so a funnel from `room_created` to `match_finished` works. A page view's ID comes from the address and browser, mixed with a random value that changes daily and at each restart; neither is sent. No names, addresses, room links, roles, evidence, ballots or routes are sent. A lost batch is dropped, never retried, and does not affect the game.
 
 ## Data and deletion
 

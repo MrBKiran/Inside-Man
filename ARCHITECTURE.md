@@ -47,7 +47,9 @@ realtime/scheduler.ts->
 ## Live play
 
 - `services/phases.ts` owns the phase order. Each step names the phase it leaves, so a repeat does nothing.
-- The scheduler asks the database four times a second for phases past their deadline. No timer lives only in memory, so a restart loses none.
+- The scheduler asks the database four times a second for phases past their deadline. No timer lives only in memory, so a restart loses none. It stops asking two minutes after the last connection and API request, by when every match left alone has paused, so a database that sleeps when unused can sleep.
+- `/ping` answers without the database, for host health checks; `/health` also checks the database.
+- `services/analytics.ts` sends anonymous events from the server after a change commits. Properties are a closed set, checked by a test.
 - After a commit, services publish the room ID on `RoomEvents`. The gateway then reads one snapshot and sends each socket its own view. Nothing secret is ever broadcast to a room.
 - Pushes for one room run one at a time, so an older view cannot arrive after a newer one.
 - A push re-checks each session, which disconnects replaced, departed and expired sign-ins.

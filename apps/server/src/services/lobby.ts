@@ -26,7 +26,7 @@ export async function createRoom(
   deps: Deps,
   input: { name: string; untimed: boolean },
 ): Promise<SeatCredentials> {
-  return inTransaction(deps.db, async (tx) => {
+  const credentials = await inTransaction(deps.db, async (tx): Promise<SeatCredentials> => {
     const roomId = randomUUID();
     const now = deps.now();
     await tx.query(
@@ -38,6 +38,8 @@ export async function createRoom(
     const session = await createSession(tx, roomId, 1, now);
     return { roomId, seat: 1, sessionToken: session.token };
   });
+  deps.analytics?.room(credentials.roomId, { name: 'room_created', untimed: input.untimed });
+  return credentials;
 }
 
 export async function createInvitation(
@@ -87,6 +89,8 @@ export async function joinRoom(
   input: { invitationToken: string; name: string; commandId: string },
 ): Promise<SeatCredentials> {
   const refused = () => new AppError('invalid-invitation', 'That invitation is not valid any more');
+  /** Set only when a new seat is taken, not when a lost reply is repeated. */
+  let players: number | undefined;
   const credentials = await inTransaction(deps.db, async (tx) => {
     const room = await lockRoom(tx, roomId);
     if (!room) throw refused();
@@ -118,6 +122,7 @@ export async function joinRoom(
       }
       seat = free;
       await addSeat(tx, roomId, seat, input.name, now);
+      players = seats.length + 1;
     }
 
     const session = await createSession(tx, roomId, seat, now);
@@ -129,6 +134,7 @@ export async function joinRoom(
     return { roomId, seat, sessionToken: session.token };
   });
   deps.events?.publish(roomId);
+  if (players !== undefined) deps.analytics?.room(roomId, { name: 'player_joined', players });
   return credentials;
 }
 

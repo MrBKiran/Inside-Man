@@ -13,6 +13,7 @@ import {
 } from '@inside-man/engine';
 import { inTransaction, type Tx } from '../db/pool.js';
 import { runCommand, type CommandContext } from './commands.js';
+import type { UsageEvent } from './analytics.js';
 import type { Deps } from './deps.js';
 import { AppError } from './errors.js';
 import {
@@ -33,9 +34,12 @@ interface Step {
   readonly room: Room;
   readonly match: StoredMatch;
   readonly now: Date;
+  /** What to count once the transaction has committed. */
+  readonly counted: UsageEvent[];
 }
 
-async function finish({ tx, room, match, now }: Step): Promise<void> {
+async function finish({ tx, room, match, now, counted }: Step, ranked: boolean): Promise<void> {
+  counted.push({ name: 'match_finished', ranked, untimed: room.untimed });
   await setPhase(tx, match.id, 'ended', { untimed: room.untimed, now });
   await tx.query("UPDATE rooms SET status = 'finished', updated_at = $2 WHERE id = $1", [room.id, now]);
 }
@@ -47,12 +51,13 @@ async function closeBallot(step: Step): Promise<void> {
   if (next.status === 'handoff') next = performHandoff(next, deps.random);
   await saveClose(tx, match, next, now);
 
-  if (next.status === 'unranked') return finish(step);
+  if (next.status === 'unranked') return finish(step, false);
   if (next.status === 'replay-pending') {
     // Too few ballots: the replay is set up at once, paused until the host resumes.
     const replay = startReplay(next);
     await saveProgress(tx, match.id, replay, now);
     await openRound(tx, match.id, replay, now);
+    step.counted.push({ name: 'match_paused', reason: 'quorum' });
     return setPhase(tx, match.id, 'briefing', { untimed: room.untimed, now, pause: 'quorum' });
   }
   return setPhase(tx, match.id, 'result', { untimed: room.untimed, now });
@@ -75,7 +80,7 @@ async function moveOn(step: Step): Promise<void> {
     case 'ballot':
       return closeBallot(step);
     case 'result':
-      if (state.status === 'completed') return finish(step);
+      if (state.status === 'completed') return finish(step, true);
       if (state.results.length === ROUNDS_PER_HALF && state.attempt === 1) {
         return setPhase(tx, match.id, 'handoff', options);
       }
@@ -91,6 +96,7 @@ export type AdvanceOutcome = 'advanced' | 'stale-phase' | 'paused' | 'not-due';
 
 /** Server command, never exposed to clients: ends a timed phase whose time is up. Safe to repeat. */
 export async function advancePhase(deps: Deps, roomId: string, phaseId: string): Promise<AdvanceOutcome> {
+  const counted: UsageEvent[] = [];
   const outcome = await inTransaction(deps.db, async (tx): Promise<AdvanceOutcome> => {
     const room = await lockRoom(tx, roomId);
     const match = room && (await loadMatch(tx, roomId));
@@ -98,10 +104,11 @@ export async function advancePhase(deps: Deps, roomId: string, phaseId: string):
     if (match.phase.pause) return 'paused';
     const now = deps.now();
     if (!match.phase.endsAt || now < match.phase.endsAt) return 'not-due';
-    await moveOn({ deps, tx, room, match, now });
+    await moveOn({ deps, tx, room, match, now, counted });
     return 'advanced';
   });
   if (outcome === 'advanced') deps.events?.publish(roomId);
+  for (const event of counted) deps.analytics?.room(roomId, event);
   return outcome;
 }
 
@@ -144,7 +151,8 @@ export async function markDone(
   input: { phaseId: string; commandId: string },
 ): Promise<{ done: true }> {
   const command = { id: input.commandId, type: 'phase.done', payload: { phaseId: input.phaseId } };
-  return runCommand(deps, roomId, token, command, async (context) => {
+  const counted: UsageEvent[] = [];
+  const response = await runCommand(deps, roomId, token, command, async (context) => {
     const { tx, room, session, now } = context;
     const match = await liveMatch(context);
     if (!room.untimed) throw new AppError('wrong-state', 'Timed rooms move on by the clock');
@@ -164,9 +172,11 @@ export async function markDone(
       [match.id, match.phase.id, room.id],
     );
     const { done, waiting } = rows[0]!;
-    if (waiting === 0 && done >= MIN_BALLOTS) await moveOn({ deps, tx, room, match, now });
+    if (waiting === 0 && done >= MIN_BALLOTS) await moveOn({ deps, tx, room, match, now, counted });
     return { done: true as const };
   });
+  for (const event of counted) deps.analytics?.room(roomId, event);
+  return response;
 }
 
 /** Host only. The time left in the phase is kept. */
@@ -177,14 +187,18 @@ export async function pauseMatch(
   input: { commandId: string },
 ): Promise<{ paused: true }> {
   const command = { id: input.commandId, type: 'room.pause', payload: {} };
-  return runCommand(deps, roomId, token, command, async (context) => {
+  let paused = false;
+  const response = await runCommand(deps, roomId, token, command, async (context) => {
     const { tx, room, session, now } = context;
     requireHost(room, session.seat);
     const match = await liveMatch(context);
     if (match.phase.pause) throw new AppError('wrong-state', 'The match is already paused');
     await pausePhase(tx, match, 'host', now);
+    paused = true;
     return { paused: true as const };
   });
+  if (paused) deps.analytics?.room(roomId, { name: 'match_paused', reason: 'host' });
+  return response;
 }
 
 /** Host only. The phase gets a new ID, so anything sent for the old one is refused. */

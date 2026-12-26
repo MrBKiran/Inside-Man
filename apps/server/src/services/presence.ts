@@ -39,6 +39,7 @@ export async function setPresence(deps: Deps, roomId: string, connected: readonl
 }
 
 async function endGrace(deps: Deps, roomId: string): Promise<boolean> {
+  let paused = false;
   const changed = await inTransaction(deps.db, async (tx) => {
     const room = await lockRoom(tx, roomId);
     if (!room || room.status === 'closed') return false;
@@ -52,12 +53,14 @@ async function endGrace(deps: Deps, roomId: string): Promise<boolean> {
       const match = await loadMatch(tx, roomId);
       if (match && match.phase.name !== 'ended' && !match.phase.pause) {
         await pausePhase(tx, match, 'disconnect', now);
+        paused = true;
       }
     }
     await passOnHost(tx, room, now);
     return true;
   });
   if (changed) deps.events?.publish(roomId);
+  if (paused) deps.analytics?.room(roomId, { name: 'match_paused', reason: 'disconnect' });
   return changed;
 }
 

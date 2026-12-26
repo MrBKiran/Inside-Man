@@ -2,7 +2,7 @@
 
 A five-player psychological strategy game for the browser. The team picks a rescue route from split evidence while one secret insider gains by misleading them. The insider changes after round two. A match takes 15 to 20 minutes, with an untimed mode for groups who want it.
 
-**Status:** release candidate. Five people can play a whole match, survive dropouts and play a rematch, and it deploys with HTTPS from Docker. It is not hosted anywhere yet, and no group of real players has tried it: see [docs/PLAYTEST.md](docs/PLAYTEST.md) and [Project_State.md](Project_State.md).
+**Status:** release candidate. Five people can play a whole match, survive dropouts and play a rematch, and it deploys with HTTPS from Docker. It can be hosted free (see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)), and no group of real players has tried it: see [docs/PLAYTEST.md](docs/PLAYTEST.md) and [Project_State.md](Project_State.md).
 
 - [How a match works](#how-a-match-works)
 - [Play it on your computer](#set-up-and-run-windows-powershell)

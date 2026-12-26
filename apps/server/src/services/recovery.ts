@@ -68,5 +68,6 @@ export async function recoverSeat(
   });
   // The push re-checks every connection, which drops the replaced device.
   deps.events?.publish(roomId);
+  deps.analytics?.room(roomId, { name: 'seat_recovered' });
   return credentials;
 }
