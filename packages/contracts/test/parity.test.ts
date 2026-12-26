@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { JOBS as ENGINE_JOBS, ROUTES as ENGINE_ROUTES } from '../../engine/src/index.js';
-import { JOBS, playerName, ROUTES } from '../src/index.js';
+import { JOBS as ENGINE_JOBS, PHASE_SECONDS as ENGINE_PHASES, ROUTES as ENGINE_ROUTES } from '../../engine/src/index.js';
+import { JOBS, PHASE_SECONDS, playerName, ROUTES } from '../src/index.js';
 
 describe('client contracts', () => {
   it('names the same routes and jobs as the engine', () => {
     expect(ROUTES).toEqual(ENGINE_ROUTES);
     expect(JOBS).toEqual(ENGINE_JOBS);
+    expect(PHASE_SECONDS).toEqual(ENGINE_PHASES);
   });
 
   it('trims names', () => {

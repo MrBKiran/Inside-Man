@@ -8,7 +8,7 @@
     "apps/*"
   ],
   "engines": {
-    "node": ">=22.12.0"
+    "node": ">=22.22.2"
   },
   "scripts": {
     "typecheck": "npm run typecheck --workspaces --if-present",
@@ -19,11 +19,19 @@
     "check": "npm run build && npm run typecheck && npm test",
     "db:up": "docker compose up -d --wait postgres",
     "db:migrate": "npm run migrate --workspace @inside-man/server",
-    "start": "npm run start --workspace @inside-man/server"
+    "start": "npm run start --workspace @inside-man/server",
+    "web": "npm run dev --workspace @inside-man/web",
+    "e2e": "npm run build && playwright test -c apps/web/playwright.config.ts",
+    "web:lan": "npm run dev --workspace @inside-man/web -- --host"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
     "@types/node": "^22.20.8",
     "@types/pg": "^8.23.1",
+    "jsdom": "^30.1.3",
     "typescript": "~7.1.2",
     "vitest": "^5.1.2"
   }

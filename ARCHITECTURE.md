@@ -9,7 +9,7 @@ One authoritative Node.js service decides everything. Browsers receive an explic
 | `packages/engine` | Pure rules. No React, HTTP, Socket.IO, database, clock or ambient randomness. Server-only. | Phase 1 (done) |
 | `packages/contracts` | Client-safe types and Zod schemas | Phase 2 and 3 (done) |
 | `apps/server` | Fastify, PostgreSQL, sessions, view builders, Socket.IO, phase clock | Phase 3 (done) |
-| `apps/web` | React and Vite client. May import `contracts`, never `engine`. | Phase 4 |
+| `apps/web` | React and Vite client. Imports `contracts`, never `engine` (a test checks). | Phase 4 (done) |
 
 ## Engine
 
@@ -53,9 +53,23 @@ realtime/scheduler.ts->
 - A push re-checks each session, which disconnects replaced, departed and expired sign-ins.
 - `RoomEvents` and the rate limits are in memory, so live play needs a single server process.
 
+## Web client
+
+```
+screens/*  ->  state/room.ts (one socket per seat)  ->  server
+           ->  api/http.ts (create, join, invite, leave)
+```
+
+- The last `room.view` from the server is the only game state. Screens derive everything from it and decide nothing.
+- A command keeps its ID until the server answers, so pressing again after a lost reply cannot act twice. Nothing is queued while offline.
+- Socket.IO does not reconnect after the server closes or refuses a connection, so `state/room.ts` retries itself. `unauthorized` and `session.ended` sign the seat out instead.
+- Allegiance and evidence are not in the page until the player holds (or pins open) their orders, and each new phase seals them again.
+- The seat's token is kept in the tab, with a per-device fallback, so five tabs can hold five seats.
+- The invitation token travels after `#`, which is never sent to a server.
+- The development server proxies `/v1` and `/socket.io`, so the browser talks to one origin.
+
 ## What later phases must add
 
-- The web client (Phase 4).
 - Reconnect grace with automatic pause, host migration during a match, rematch and seat recovery (Phase 5).
 - Deletion of expired secret records (Phase 6).
 

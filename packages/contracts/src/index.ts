@@ -10,6 +10,8 @@ export type Route = (typeof ROUTES)[number];
 export const JOBS = ['communications', 'intelligence', 'systems', 'navigation', 'commander'] as const;
 export type Job = (typeof JOBS)[number];
 export const MAX_NAME_LENGTH = 24;
+/** Length of each timed phase, for drawing countdowns. The server's clock decides when one ends. */
+export const PHASE_SECONDS = { briefing: 20, discussion: 120, ballot: 30, result: 15, handoff: 30 } as const;
 
 /** Shown to other players: trimmed, no control or invisible formatting characters. */
 export const playerName = z

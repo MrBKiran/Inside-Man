@@ -2,21 +2,22 @@
 
 Updated 2026-12-26.
 
-**Phase:** 3, multiplayer. **Milestone:** 03, live play on the server (implemented and tested; pull request not yet merged).
+**Phase:** 4, gameplay. **Milestone:** 04, web client (implemented and tested; pull request not yet merged).
 
 ## Completed
 - Phase 1 (merged): rules engine for Night Ferry A, B and C.
 - Phase 2 (merged): Fastify API, PostgreSQL persistence, invitations, sessions, lobby, contracts.
-- Phase 3: Socket.IO gateway with session sign-in and origin check, per-seat views, evidence cards, public reports, ballots, phase clock, pause and resume, quorum replay, untimed flow, debrief, migration `002_live_play.sql`.
+- Phase 3 (merged): Socket.IO gateway, per-seat views, phase clock, pause, quorum replay, debrief.
+- Phase 4: React client for the whole journey from room creation to debrief.
 
 ## In progress
 Nothing.
 
 ## Pending
-Phases 4-6 (see TODO.md). There is no web client.
+Phases 5 and 6 (see TODO.md).
 
 ## Stack
-Node 24 LTS (>= 22.12), TypeScript 7.1, Vitest 5, npm workspaces, Fastify 5, Socket.IO 4.8, pg 8, Zod 4, PostgreSQL 18 (16 also tested).
+Node 24 LTS (>= 22.22.2), TypeScript 7.1, Vitest 5, npm workspaces, Fastify 5, Socket.IO 4.8, pg 8, Zod 4, PostgreSQL 18 (16 also tested), React 19, Vite 8, Tailwind 4, React Router 8, Zustand 5, Lucide, Playwright 1.66.
 
 ## Decisions
 - Engine is pure and server-only; time and randomness are injected. Answers are derived by the solver, never stored.
@@ -31,30 +32,32 @@ Node 24 LTS (>= 22.12), TypeScript 7.1, Vitest 5, npm workspaces, Fastify 5, Soc
 - Rounds 2-4 use energy 9, reserve 2, matching the fixture's budget of 7.
 - One server process: change notices and rate limits are in memory.
 - Writes lock the room row; match state is rebuilt from relational rows. Sessions are hashed bearer tokens.
+- The client holds no game rules. Private orders are hidden until held, because players may share a room.
+- Fonts are bundled, and sounds are synthesised, so the client makes no third-party requests.
 
 ## Recently modified
-`apps/server/**`, `packages/contracts/src`, `packages/engine` (briefing text, cards, power readings), docs.
+`apps/web/**`, `packages/contracts/src` (`PHASE_SECONDS`), CI, root scripts, docs.
 
 ## Database migrations
-`001_init.sql`, `002_live_play.sql` (002 ends any match started under 001).
+`001_init.sql`, `002_live_play.sql`. None added in Phase 4.
 
 ## Known bugs
 None known.
 
 ## Tests performed
-- Linux, Node 22.24, PostgreSQL 16: `npm run check`, 271 tests passed; without a database, 222 passed and 49 skipped.
-- Five socket clients played a whole timed match on a test clock; every payload they received was checked for other seats' secrets.
-- Built server with a real clock: a full untimed match over five sockets, a briefing ending by itself after 20 s, and a restart with all five reconnecting.
-- A Phase 2 database with a live match upgraded cleanly with `002`.
+- Linux, Node 22.24, PostgreSQL 16: `npm run check`, 319 tests passed.
+- `npm run e2e`: five isolated Chromium contexts (desktop and phone sizes) played four untimed rounds, the handoff and the debrief; a timed room counted down, paused and moved on by itself; leaving the lobby freed the seat.
+- Manual script: play over the machine's network address on plain HTTP, and reconnection after the server was stopped and restarted.
 
 ## Unverified
-Phase 2 and 3 on Windows with Docker Desktop. PostgreSQL 18 for Phase 3 (CI covers it). Play over a real network or phones. Game balance with real people.
+Windows with Docker Desktop. Real phones, Safari and Firefox. Sound on real devices. Screen readers. The new CI browser job (runs first on the pull request). A quorum replay in a real browser (covered by server and component tests). Game balance with real people.
 
 ## Remaining risks
 - If the GitHub repository is public, anyone can read the answers. Keep it private, or author unpublished decks before real play.
 - Until Phase 5: a disconnect does not pause the match, a missing host cannot be replaced, an untimed room waits for an absent player, and a lost session token cannot be recovered.
 - After a long outage an expired ballot closes with the votes already stored.
-- Rate limits are per address and held in memory.
+- Rate limits are per address and held in memory. Behind the development proxy all players share one address.
+- No content security policy yet, and the development setup is plain HTTP (Phase 6).
 
 ## Next task
-Phase 4: the web client. Acceptance test: five isolated browser contexts finish all four rounds and the debrief.
+Phase 5: reconnect grace with automatic pause, then host migration. Acceptance test: duplicate, stale and interrupted commands preserve assignments and scores, and a match survives its host leaving.
