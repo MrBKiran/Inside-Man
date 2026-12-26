@@ -1,0 +1,17 @@
+{
+  "name": "@inside-man/engine",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Server-only game rules for Inside Man. Holds answer keys and secret logic: never import from browser code.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.build.json"
+  }
+}
