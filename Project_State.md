@@ -1,8 +1,8 @@
 # Project state
 
-Updated 2026-12-27.
+Updated 2026-12-27 (hosting).
 
-**Phase:** 6, release. **Milestone:** 06, deployable release candidate, on `phase-6-release` (pull request not yet merged). Phases 1-5 and the night-sea redesign are merged. The `cinematic-home` branch adds the how-it-works section, logo and animations on top of `phase-6-release`, so one pull request from it delivers both.
+**Phase:** 6, release. **Milestone:** 07, free hosting and usage counts, on `render-hosting` (pull request not yet merged). Phases 1-6 and the cinematic start page are merged.
 
 ## Completed
 - Phase 1 (merged): rules engine for Night Ferry A, B and C.
@@ -13,10 +13,10 @@ Updated 2026-12-27.
 - Phase 6: the server serves the client with security headers, Docker image and production compose with HTTPS, room deletion, backup and restore, deployment and playtest guides, container CI job.
 
 ## In progress
-Nothing. `cinematic-home` (start-page explanation, logo, textures, animations) is implemented and tested, awaiting review.
+Hosting on Render free with Neon free and PostHog (`docs/DEPLOYMENT.md`). The code is ready; the owner creates the accounts.
 
 ## Pending
-Hosting (needs the owner's choice), pilot matches (docs/PLAYTEST.md), checks on real devices. See TODO.md.
+First deployment, pilot matches (docs/PLAYTEST.md), checks on real devices. See TODO.md.
 
 ## Stack
 Node 24 LTS (>= 22.22.2), TypeScript 7.1, Vitest 5, npm workspaces, Fastify 5, Socket.IO 4.8, pg 8, Zod 4, PostgreSQL 18 (16 also tested), React 19, Vite 8, Tailwind 4, React Router 8, Zustand 5, Lucide, Playwright 1.66.
@@ -43,7 +43,9 @@ Node 24 LTS (>= 22.22.2), TypeScript 7.1, Vitest 5, npm workspaces, Fastify 5, S
 - Fonts are bundled, and sounds are synthesised, so the client makes no third-party requests.
 - Logo, emblems, textures and effects are original SVG and CSS; nothing was copied from component libraries.
 - Zod runs with `jitless`, because its `new Function` probe breaks the content security policy.
-- Production is one app container behind Caddy. The policy allows only same-origin files and `data:` images.
+- Hosted on Render, the visitor's address comes from `CF-Connecting-IP`, and health checks use `/ping` so Neon can sleep.
+- Usage counts come from the server only, so no third-party code or secret reaches the browser.
+- Self-hosted production is one app container behind Caddy. The policy allows only same-origin files and `data:` images.
 - A room is deleted once nothing can open it, about 24 hours after the last join or match start. History goes with it.
 - Only the directly connected proxy is trusted for the client address (Fastify 5 rejects hop counts).
 
@@ -73,4 +75,4 @@ The new CI container job until it runs on GitHub. Production containers on Windo
 - Rate limits are per address and held in memory, so one server process only.
 
 ## Next task
-Merge `phase-6-release` and `cinematic-home`, then choose hosting. Acceptance test: an independent group completes a game on the deployed site; record three pilot matches.
+Merge `render-hosting`, create the accounts, deploy, then check `/health`, a five-player game over the public address and the events in PostHog. Then record three pilot matches.

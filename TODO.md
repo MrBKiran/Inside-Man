@@ -1,7 +1,7 @@
 # TODO
 
 ## To finish the release
-- [ ] Choose where to host it (a domain and a server cost money)
+- [ ] Put it online on Render, Neon and PostHog: docs/DEPLOYMENT.md (accounts are the owner's to create)
 - [ ] Make the repository private, or write unpublished decks
 - [ ] Three pilot matches with real people: docs/PLAYTEST.md
 - [ ] Check on a Windows Docker Desktop install, real phones, Safari and Firefox

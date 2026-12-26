@@ -18,6 +18,7 @@ import type { Seat } from '@inside-man/engine';
 import type { FastifyBaseLogger } from 'fastify';
 import { Server, type Socket } from 'socket.io';
 import { ZodError, type ZodType } from 'zod';
+import { clientAddress } from '../http/clientIp.js';
 import { asSeat } from '../services/commands.js';
 import type { Deps } from '../services/deps.js';
 import { AppError } from '../services/errors.js';
@@ -49,11 +50,14 @@ type LiveSocket = Socket<Incoming, ServerToClientEvents, Record<never, never>, S
 export interface GatewayOptions {
   readonly allowedOrigins: readonly string[];
   readonly trustProxy?: boolean;
+  readonly clientIpHeader?: string;
   readonly log: FastifyBaseLogger;
   readonly connectionsPerMinute?: number;
 }
 
 export interface Gateway {
+  /** Live connections right now. */
+  connections(): number;
   close(): Promise<void>;
 }
 
@@ -164,7 +168,8 @@ export function attachGateway(
   io.use((socket, next) => {
     const forwarded = options.trustProxy ? socket.handshake.headers['x-forwarded-for'] : undefined;
     // The last entry is the one our own proxy added.
-    const address = [forwarded].flat()[0]?.split(',').at(-1)?.trim() || socket.handshake.address;
+    const last = [forwarded].flat()[0]?.split(',').at(-1)?.trim() || socket.handshake.address;
+    const address = clientAddress(socket.handshake.headers, options.clientIpHeader, last);
     if (!connections.allow(address)) return next(connectError('rate-limited', 'Too many connections'));
     const auth = socketAuth.safeParse(socket.handshake.auth);
     const refused = connectError('unauthorized', 'Sign in to this room again');
@@ -232,6 +237,7 @@ export function attachGateway(
   });
 
   return {
+    connections: () => io.engine.clientsCount,
     async close() {
       closed = true;
       unsubscribe();

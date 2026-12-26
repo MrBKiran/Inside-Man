@@ -2,6 +2,8 @@
 
 ## 0.1.0 (unreleased)
 
+- Free hosting on Render with a Neon database: no address settings needed, rate limits per real visitor, a `/ping` check, and no database reads while nobody is there.
+- Optional anonymous usage counts, sent from the server to PostHog.
 - Visuals: a "How it works" section on the start page with a 3D chart table and turnable job files, a logo, original job emblems, paper, sailcloth and wax textures, and new animations in the lobby, briefing, vote, handoff and debrief.
 - Production release: one Docker image for server and client, PostgreSQL and HTTPS with Caddy, plus backup, restore and room deletion commands (`docs/DEPLOYMENT.md`).
 - Content security policy and other security headers.
