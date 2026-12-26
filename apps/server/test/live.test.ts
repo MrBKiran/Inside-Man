@@ -8,12 +8,14 @@ import type {
   ServerToClientEvents,
 } from '@inside-man/contracts';
 import type { AddressInfo } from 'node:net';
+import { PHASE_SECONDS, ROUTES } from '@inside-man/engine';
 import type { FastifyInstance } from 'fastify';
 import { io, type Socket } from 'socket.io-client';
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { buildServer } from '../src/server.js';
 import type { Deps } from '../src/services/deps.js';
 import { RoomEvents } from '../src/services/events.js';
+import { advanceDuePhases } from '../src/services/phases.js';
 import { expireGrace } from '../src/services/presence.js';
 import { createRecovery, recoverSeat } from '../src/services/recovery.js';
 import { joinRoom, createInvitation } from '../src/services/lobby.js';
@@ -121,6 +123,73 @@ describeDb('live play', () => {
     (player.socket.timeout(5000) as unknown as { emitWithAck(e: string, i: unknown): Promise<Ack<unknown>> })
       .emitWithAck(event, input);
 
+  it('plays two rooms at once without either seeing or changing the other', async () => {
+    const tables = [await fillRoom(deps), await fillRoom(deps)] as const;
+    const seated = await Promise.all(tables.map(table5));
+    const both = (work: (table: Table, players: readonly Player[], index: number) => Promise<unknown>) =>
+      Promise.all(tables.map((table, index) => work(table, seated[index]!, index)));
+    const accepted = (replies: Ack<unknown>[]) => expect(replies.every((reply) => reply.ok)).toBe(true);
+
+    await both(async (_table, players) => {
+      accepted(await Promise.all(players.map((p) => send(p, 'room.ready', { ready: true, commandId: randomUUID() }))));
+    });
+    await both(async (table, players) => {
+      accepted([await send(players[0]!, 'match.start', { commandId: randomUUID() })]);
+      await sync(players, table.roomId);
+    });
+
+    /** The clock is shared, so one pass of the scheduler moves both rooms on together. */
+    async function move(seconds: number): Promise<void> {
+      clock.advance(seconds);
+      expect(await advanceDuePhases(deps, (error) => expect.unreachable(String(error)))).toBe(2);
+      await both((table, players) => sync(players, table.roomId));
+    }
+    // Room one always votes for the safe route, room two never does.
+    const routeFor = async (table: Table, round: number, index: number) => {
+      const safe = answer((await stored(deps, table.roomId)).variant, round);
+      return index === 0 ? safe : ROUTES.find((route) => route !== safe)!;
+    };
+
+    for (let round = 1; round <= 4; round += 1) {
+      await move(PHASE_SECONDS.briefing);
+      await both(async (_table, players, index) => {
+        const report = { kind: 'cost', route: 'Amber', value: index * 10 + round };
+        const phaseId = players[0]!.view().match!.phaseId;
+        accepted([await send(players[0]!, 'report.submit', { phaseId, report, commandId: randomUUID() })]);
+        await vi.waitFor(() => {
+          for (const player of players) expect(player.view().match!.reports).toMatchObject([{ report }]);
+        });
+      });
+
+      await move(PHASE_SECONDS.discussion);
+      await both(async (table, players, index) => {
+        const route = await routeFor(table, round, index);
+        const phaseId = players[0]!.view().match!.phaseId;
+        const ballot = () => ({ phaseId, route, expectedRevision: 0, commandId: randomUUID() });
+        accepted(await Promise.all(players.map((player) => send(player, 'ballot.put', ballot()))));
+      });
+
+      await move(PHASE_SECONDS.ballot);
+      for (const [index, players] of seated.entries()) {
+        for (const player of players) expect(player.view().match!.results.at(-1)!.success).toBe(index === 0);
+      }
+      if (round === 4) break;
+      await move(PHASE_SECONDS.result);
+      if (round === 2) await move(PHASE_SECONDS.handoff);
+    }
+    await move(PHASE_SECONDS.result);
+
+    for (const [index, players] of seated.entries()) {
+      const other = tables[1 - index]!.roomId;
+      for (const player of players) {
+        const view = player.view();
+        expect(view.roomId).toBe(tables[index]!.roomId);
+        expect(view.match!.debrief!.team).toEqual({ correctRoutes: index === 0 ? 4 : 0, rescued: index === 0 });
+        expect(JSON.stringify(player.received)).not.toContain(other);
+      }
+    }
+  });
+
   it('takes five connected players through a whole match, showing each only what is theirs', async () => {
     const table = await fillRoom(deps);
     const players = await table5(table);
@@ -196,6 +265,13 @@ describeDb('live play', () => {
       expect(view.phase).toBe('ended');
       expect(view.debrief).toMatchObject({ ranked: true, team: { correctRoutes: 4, rescued: true } });
       expect(view.debrief!.players.map((score) => score.available).sort()).toEqual([4, 4, 4, 6, 6]);
+      expect(view.debrief!.rounds.map((round) => round.scores.length)).toEqual([5, 5, 5, 5]);
+      // The rounds add up to each player's total.
+      for (const total of view.debrief!.players) {
+        const rows = view.debrief!.rounds.flatMap((round) => round.scores.filter((s) => s.seat === total.seat));
+        expect(rows.reduce((sum, row) => sum + row.earned, 0)).toBe(total.earned);
+        expect(rows.reduce((sum, row) => sum + row.available, 0)).toBe(total.available);
+      }
     }
 
     for (const [index, player] of players.entries()) {

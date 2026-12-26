@@ -147,6 +147,8 @@ export interface DebriefView {
     readonly validPrefixes: readonly string[];
     readonly budget: number;
     readonly limit: number;
+    /** Points each seat got for this round, out of those it could have got. */
+    readonly scores: readonly { readonly seat: Seat; readonly earned: number; readonly available: number }[];
     readonly evidence: readonly {
       readonly route: Route;
       readonly prefix: string;

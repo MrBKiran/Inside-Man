@@ -19,12 +19,13 @@ Authenticated calls send `Authorization: Bearer <sessionToken>`. A token belongs
 | `POST /v1/rooms/{roomId}/recover` | rejoin link holder | `{ recoveryToken, commandId }` | 201 `{ roomId, seat, sessionToken }` |
 | `GET /v1/rooms/{roomId}/history` | seat | | 200 `{ matches }` |
 | `GET /health` | anyone | | 200 `{ status: "ok" }` or 503 |
+| `GET /ping` | anyone | | 200 `{ status: "ok" }`. Never reads the database, for host health checks. Not rate limited |
 
 - An invitation works once and expires after 60 minutes. Retrying a join with the same invitation, name and `commandId` returns a new token for the same seat and revokes the earlier one.
 - A rejoin link is made by the seat's own holder, works once within 24 hours, and replaces that holder's earlier unused link. Using it revokes the seat's previous sign-in. Retrying with the same `commandId` works only until something else replaces the sign-in.
 - History lists up to 20 finished matches the caller's seat played since joining, newest first, each with its player names and debrief.
 - Names are 1 to 24 characters and unique in the room, ignoring case.
-- `RoomView` contains the lobby, everyone's public job, public results and reports, and only the caller's own allegiance, evidence card and ballot. The debrief appears once the match has ended.
+- `RoomView` contains the lobby, everyone's public job, public results and reports, and only the caller's own allegiance, evidence card and ballot. The debrief appears once the match has ended. Each of its rounds lists `scores`, the points every seat earned and could have earned in that round.
 
 ## Live connection
 
@@ -79,7 +80,7 @@ A seat with no live connection has 30 seconds to return. Then a running match pa
 | 429 | `rate-limited`, `too-many-invitations`, `too-many-reports` |
 | 500, 503 | `server-error`, `unavailable` |
 
-In production the same server serves the web client: any other `GET` address outside `/v1`, `/socket.io`, `/health` and `/assets` returns the page. These do not count towards the limits.
+In production the same server serves the web client: any other `GET` address outside `/v1`, `/socket.io`, `/health`, `/ping` and `/assets` returns the page. These do not count towards the limits.
 
 A room and all its records are deleted within an hour of the last sign-in, invitation and rejoin link expiring.
 

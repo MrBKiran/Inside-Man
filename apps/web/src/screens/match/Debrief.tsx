@@ -22,6 +22,9 @@ export function Debrief({ view, debrief, children }: Props) {
     return () => setScene('calm');
   }, [setScene, team?.rescued]);
 
+  /** Seats that were the insider during a round. */
+  const insiderIn = (round: number) => (round <= 2 ? insiders.first : insiders.second);
+
   const halves = [
     { rounds: 'Rounds 1 and 2', seat: insiders.first },
     ...(insiders.second === null ? [] : [{ rounds: 'Rounds 3 and 4', seat: insiders.second }]),
@@ -112,6 +115,18 @@ export function Debrief({ view, debrief, children }: Props) {
             Valid prefixes {round.validPrefixes.join(', ')}. Budget {round.budget}. Time limit {round.limit}{' '}
             minutes. Votes: {ROUTES.map((route) => `${route} ${round.tally[route]}`).join(', ')}.
           </p>
+          <h3 className="mt-3 text-haze">Points this round</h3>
+          <ul aria-label={`Points in round ${round.round}`} className="flex flex-wrap gap-x-5 gap-y-1">
+            {round.scores.map((score) => (
+              <li key={score.seat}>
+                {name(score.seat)}
+                {score.seat === insiderIn(round.round) ? ' (insider)' : ''}{' '}
+                <span className="font-bold whitespace-nowrap tabular-nums">
+                  {score.earned} of {score.available}
+                </span>
+              </li>
+            ))}
+          </ul>
           <SeaChart safe={round.correctRoute} className="mx-auto max-w-md" />
           <ul className="mt-2 divide-y divide-rail border-y border-rail">
             {round.evidence.map((entry) => (

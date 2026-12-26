@@ -2,6 +2,9 @@
 
 ## 0.1.0 (unreleased)
 
+- The debrief shows each player's points round by round and marks who was the insider.
+- A test plays two rooms at once.
+- Update, backup, restore, rollback and room deletion steps for the hosted setup, with `scripts/restore-database.sh`.
 - Free hosting on Render with a Neon database: no address settings needed, rate limits per real visitor, a `/ping` check, and no database reads while nobody is there.
 - Optional anonymous usage counts, sent from the server to PostHog.
 - Visuals: a "How it works" section on the start page with a 3D chart table and turnable job files, a logo, original job emblems, paper, sailcloth and wax textures, and new animations in the lobby, briefing, vote, handoff and debrief.
