@@ -21,6 +21,10 @@ async function openPlayer(browser: Browser, phone: boolean): Promise<Player> {
   const errors: string[] = [];
   const received: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
+  // Anything the content security policy blocks is a bug in the client.
+  page.on('console', (message) => {
+    if (message.text().includes('Content Security Policy')) errors.push(message.text());
+  });
   page.on('websocket', (socket) => socket.on('framereceived', ({ payload }) => received.push(String(payload))));
   return { page, errors, received };
 }

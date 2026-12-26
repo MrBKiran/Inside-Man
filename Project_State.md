@@ -1,21 +1,22 @@
 # Project state
 
-Updated 2026-12-26.
+Updated 2026-12-27.
 
-**Phase:** 5, recovery. **Milestone:** 05, dropouts, rejoin, rematch and history, plus the visual redesign of the web client (implemented and tested together on `night-sea-redesign`; pull request not yet merged).
+**Phase:** 6, release. **Milestone:** 06, deployable release candidate, on `phase-6-release` (pull request not yet merged). Phases 1-5 and the night-sea redesign are merged. A separate branch, `cinematic-home`, is adding a how-it-works page, logo and animations.
 
 ## Completed
 - Phase 1 (merged): rules engine for Night Ferry A, B and C.
 - Phase 2 (merged): Fastify API, PostgreSQL persistence, invitations, sessions, lobby, contracts.
 - Phase 3 (merged): Socket.IO gateway, per-seat views, phase clock, pause, quorum replay, debrief.
 - Phase 4 (merged): React client for the whole journey from room creation to debrief.
-- Phase 5: reconnect grace and pause, host migration, restart recovery, rejoin links, rematch, match history, client error screen.
+- Phase 5 (merged): reconnect grace and pause, host migration, restart recovery, rejoin links, rematch, match history, client error screen.
+- Phase 6: the server serves the client with security headers, Docker image and production compose with HTTPS, room deletion, backup and restore, deployment and playtest guides, container CI job.
 
 ## In progress
-Nothing. The redesign ("night crossing": WebGL sea, sea chart, dossier orders) awaits review.
+Visual work on `cinematic-home` (another thread). It must stay within the content security policy.
 
 ## Pending
-Phase 6 (see TODO.md).
+Hosting (needs the owner's choice), pilot matches (docs/PLAYTEST.md), checks on real devices. See TODO.md.
 
 ## Stack
 Node 24 LTS (>= 22.22.2), TypeScript 7.1, Vitest 5, npm workspaces, Fastify 5, Socket.IO 4.8, pg 8, Zod 4, PostgreSQL 18 (16 also tested), React 19, Vite 8, Tailwind 4, React Router 8, Zustand 5, Lucide, Playwright 1.66.
@@ -40,9 +41,12 @@ Node 24 LTS (>= 22.22.2), TypeScript 7.1, Vitest 5, npm workspaces, Fastify 5, S
 - Writes lock the room row; match state is rebuilt from relational rows. Sessions are hashed bearer tokens.
 - The client holds no game rules. Private orders are hidden until held, because players may share a room.
 - Fonts are bundled, and sounds are synthesised, so the client makes no third-party requests.
+- Production is one app container behind Caddy. The policy allows only same-origin files and `data:` images.
+- A room is deleted once nothing can open it, about 24 hours after the last join or match start. History goes with it.
+- Only the directly connected proxy is trusted for the client address (Fastify 5 rejects hop counts).
 
 ## Recently modified
-`apps/server/src/{services,realtime}`, `apps/web/src/{scene,components,screens,styles.css}`, `packages/contracts/src`, docs.
+`apps/server/src/{http,services/retention.ts,purge.ts}`, `Dockerfile`, `docker-compose.prod.yml`, `deploy/`, `scripts/`, CI, docs.
 
 ## Database migrations
 `001_init.sql`, `002_live_play.sql`, `003_recovery.sql`. Run `npm run db:migrate` after pulling. 003 was applied over a Phase 4 database with a match in progress.
@@ -51,19 +55,20 @@ Node 24 LTS (>= 22.22.2), TypeScript 7.1, Vitest 5, npm workspaces, Fastify 5, S
 None known.
 
 ## Tests performed
-- Linux, Node 22.24, PostgreSQL 16: `npm run check`, 354 tests passed.
-- `npm run e2e`: five isolated Chromium contexts played four rounds, the debrief and a rematch; a dropped host paused the match, was replaced and rejoined on a new context by link; a timed room counted down and was paused; leaving the lobby freed the seat.
+2026-12-27 IST, Linux container:
+- `npm run check`: 371 tests passed (Node 22.24, PostgreSQL 16).
+- `npm run e2e`: 4 five-browser tests passed against the production server with the security policy on.
+- Production containers built from a clean copy (Node 24, PostgreSQL 18, Caddy): the same 4 tests passed over HTTPS; backup, delete all rooms, restore returned every row; restart paused running matches; a forged `X-Forwarded-For` did not avoid the room creation limit.
 
 ## Unverified
-Windows with Docker Desktop. Real phones, Safari and Firefox (including how quickly a locked phone counts as dropped). Sound on real devices. Screen readers. A quorum replay in a real browser (covered by server and component tests). How smoothly the animated sea runs on real graphics hardware and phones, and its battery use (tests use software rendering). Game balance with real people.
+The new CI container job until it runs on GitHub. Production containers on Windows Docker Desktop. A public domain with a Let's Encrypt certificate. Network-address certificates on phones. Real phones, Safari and Firefox. Sound on real devices. Screen readers. A quorum replay in a real browser (covered by server and component tests). The animated sea on real graphics hardware. Game balance with real people.
 
 ## Remaining risks
-- If the GitHub repository is public, anyone can read the answers. Keep it private, or author unpublished decks before real play.
+- The GitHub repository is public, so anyone can read the answers. Make it private, or write unpublished decks before real play.
 - A player who loses their device without having saved a rejoin link cannot get the seat back; the others can play on.
-- A host who leaves the browser in the background for about a minute, for example to send invitations from a phone, hands the role to the next connected player.
+- A host who leaves the browser in the background for about a minute hands the role to the next connected player.
 - There are only three decks. A fourth match in one room repeats one.
-- Rate limits are per address and held in memory. Behind the development proxy all players share one address.
-- No content security policy yet, and the development setup is plain HTTP (Phase 6).
+- Rate limits are per address and held in memory, so one server process only.
 
 ## Next task
-Phase 6: production build served by the server, app container, HTTPS hosting, content security policy and data retention. Acceptance test: a fresh installation and a database restore work, and an independent group completes a game.
+Merge `phase-6-release` and `cinematic-home`, then choose hosting. Acceptance test: an independent group completes a game on the deployed site; record three pilot matches.

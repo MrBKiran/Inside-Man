@@ -8,6 +8,7 @@
     "typecheck": "tsc -p tsconfig.json",
     "build": "tsc -p tsconfig.build.json",
     "migrate": "node --env-file-if-exists=../../.env dist/migrate.js",
+    "purge": "node --env-file-if-exists=../../.env dist/purge.js",
     "start": "node --env-file-if-exists=../../.env dist/main.js"
   },
   "dependencies": {
