@@ -79,4 +79,8 @@ A seat with no live connection has 30 seconds to return. Then a running match pa
 | 429 | `rate-limited`, `too-many-invitations`, `too-many-reports` |
 | 500, 503 | `server-error`, `unavailable` |
 
+In production the same server serves the web client: any other `GET` address outside `/v1`, `/socket.io`, `/health` and `/assets` returns the page. These do not count towards the limits.
+
+A room and all its records are deleted within an hour of the last sign-in, invitation and rejoin link expiring.
+
 Limits per client address per minute: 10 room creations, 20 joins, 30 invitations, 300 requests overall.

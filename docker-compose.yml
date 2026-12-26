@@ -1,4 +1,4 @@
-# Local development database only. Production settings come in Phase 6.
+# Local development database only. Production is docker-compose.prod.yml.
 services:
   postgres:
     image: postgres:18-alpine

@@ -1,8 +1,37 @@
 # Inside Man
 
-A five-player psychological strategy game. The team picks a rescue route from split evidence while one secret insider gains by misleading them. The insider changes after round two.
+A five-player psychological strategy game for the browser. The team picks a rescue route from split evidence while one secret insider gains by misleading them. The insider changes after round two. A match takes 15 to 20 minutes, with an untimed mode for groups who want it.
 
-**Status:** Phases 1 to 5. Five people can play a whole match in their browsers on one computer or home network, survive dropouts and play a rematch. It is not hosted yet (Phase 6). See [Project_State.md](Project_State.md).
+**Status:** release candidate. Five people can play a whole match, survive dropouts and play a rematch, and it deploys with HTTPS from Docker. It is not hosted anywhere yet, and no group of real players has tried it: see [docs/PLAYTEST.md](docs/PLAYTEST.md) and [Project_State.md](Project_State.md).
+
+- [How a match works](#how-a-match-works)
+- [Play it on your computer](#set-up-and-run-windows-powershell)
+- [Put it online](#release-it)
+
+## How a match works
+
+Five people join a room by private invitation. Each gets a **job**, which is public, and a private piece of the evidence that goes with it:
+
+| Job | What only they know |
+| --- | --- |
+| Communications | Which radio prefix each route sent, and when |
+| Intelligence | Which prefixes are valid right now |
+| Systems | Energy available, the reserve and what each route costs |
+| Navigation | Travel times, which routes are open and the time limit |
+| Commander | The objective, the constraints and how ties are broken |
+
+One of the five is also secretly the **insider**.
+
+Each of the four rounds runs like this:
+
+1. **Briefing** (20 seconds): read your private orders.
+2. **Discussion** (2 minutes): talk, and post reports. Nobody checks them, so anyone can bluff.
+3. **Sealed vote** (30 seconds): pick Amber, Blue or Cedar. You can change it until the time is up.
+4. **Result** (15 seconds): the chosen route, and whether it worked. Votes stay secret.
+
+After round two a **handoff** quietly moves the insider to a different player.
+
+A correct route gives each loyal player a point. A wrong one gives the insider two. The crew is rescued if three or four routes were right. Scores, roles and the proof of every answer are revealed at the end.
 
 ## Requirements
 
@@ -50,6 +79,17 @@ The host must also open the game at `http://192.168.1.20:5173`, so the invitatio
 
 If PowerShell refuses to run `npm`, allow local scripts once: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
 
+## Release it
+
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) covers installing, HTTPS, backups, updating, rolling back and data deletion. In short, with Docker running:
+
+```powershell
+Copy-Item .env.production.example .env.production   # set POSTGRES_PASSWORD and SITE_ADDRESS
+npm run prod:up
+```
+
+## Development
+
 Without `TEST_DATABASE_URL` (in `.env` or the shell) the database tests are reported as skipped.
 
 | Command | What it does |
@@ -64,9 +104,12 @@ Without `TEST_DATABASE_URL` (in `.env` or the shell) the database tests are repo
 | `npm start` | Run the built server |
 | `npm run web` | Run the web client with live reload |
 | `npm run web:lan` | The same, reachable from the local network |
+| `npm run db:purge` | Delete rooms nobody can sign back into (the server does this hourly) |
 | `npm run e2e` | Build, then play full matches in five browsers (needs the database) |
+| `npm run prod:up` | Build and start the production containers |
+| `npm run prod:backup` | Save the production database to `backups/` |
 
-Before the first `npm run e2e`, download the test browser with `npx playwright install chromium`. Stop `npm start` and `npm run web` first.
+Before the first `npm run e2e`, download the test browser with `npx playwright install chromium`. The test starts its own server on port 3100.
 
 `docker compose down` stops the database and keeps its data. Adding `-v` deletes the data.
 
@@ -77,6 +120,7 @@ packages/engine      server-only game rules, mission data and solver
 packages/contracts   client-safe request schemas and view types
 apps/server          services, HTTP API, Socket.IO, phase clock, PostgreSQL access and migrations
 apps/web             React client; imports contracts only
+deploy, scripts      HTTPS configuration and production commands
 ```
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) and [API.md](API.md). [docs/MISSIONS.md](docs/MISSIONS.md) contains the answers (spoilers).
