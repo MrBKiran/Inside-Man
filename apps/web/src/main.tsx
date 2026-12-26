@@ -1,3 +1,5 @@
+// First, before any schema is built.
+import './lib/noEval.js';
 import '@fontsource-variable/atkinson-hyperlegible-next';
 import '@fontsource-variable/big-shoulders';
 import '@fontsource/courier-prime/400.css';

@@ -2,7 +2,7 @@
 
 Updated 2026-12-27.
 
-**Phase:** 6, release. **Milestone:** 06, deployable release candidate, on `phase-6-release` (pull request not yet merged). Phases 1-5 and the night-sea redesign are merged. A separate branch, `cinematic-home`, is adding a how-it-works page, logo and animations.
+**Phase:** 6, release. **Milestone:** 06, deployable release candidate, on `phase-6-release` (pull request not yet merged). Phases 1-5 and the night-sea redesign are merged. The `cinematic-home` branch adds the how-it-works section, logo and animations on top of `phase-6-release`, so one pull request from it delivers both.
 
 ## Completed
 - Phase 1 (merged): rules engine for Night Ferry A, B and C.
@@ -13,7 +13,7 @@ Updated 2026-12-27.
 - Phase 6: the server serves the client with security headers, Docker image and production compose with HTTPS, room deletion, backup and restore, deployment and playtest guides, container CI job.
 
 ## In progress
-Visual work on `cinematic-home` (another thread). It must stay within the content security policy.
+Nothing. `cinematic-home` (start-page explanation, logo, textures, animations) is implemented and tested, awaiting review.
 
 ## Pending
 Hosting (needs the owner's choice), pilot matches (docs/PLAYTEST.md), checks on real devices. See TODO.md.
@@ -41,12 +41,14 @@ Node 24 LTS (>= 22.22.2), TypeScript 7.1, Vitest 5, npm workspaces, Fastify 5, S
 - Writes lock the room row; match state is rebuilt from relational rows. Sessions are hashed bearer tokens.
 - The client holds no game rules. Private orders are hidden until held, because players may share a room.
 - Fonts are bundled, and sounds are synthesised, so the client makes no third-party requests.
+- Logo, emblems, textures and effects are original SVG and CSS; nothing was copied from component libraries.
+- Zod runs with `jitless`, because its `new Function` probe breaks the content security policy.
 - Production is one app container behind Caddy. The policy allows only same-origin files and `data:` images.
 - A room is deleted once nothing can open it, about 24 hours after the last join or match start. History goes with it.
 - Only the directly connected proxy is trusted for the client address (Fastify 5 rejects hop counts).
 
 ## Recently modified
-`apps/server/src/{http,services/retention.ts,purge.ts}`, `Dockerfile`, `docker-compose.prod.yml`, `deploy/`, `scripts/`, CI, docs.
+`apps/web/src/{screens,components,styles.css}`, `apps/server/src/{http,services/retention.ts,purge.ts}`, `Dockerfile`, `docker-compose.prod.yml`, `deploy/`, `scripts/`, CI, docs.
 
 ## Database migrations
 `001_init.sql`, `002_live_play.sql`, `003_recovery.sql`. Run `npm run db:migrate` after pulling. 003 was applied over a Phase 4 database with a match in progress.
@@ -61,7 +63,7 @@ None known.
 - Production containers built from a clean copy (Node 24, PostgreSQL 18, Caddy): the same 4 tests passed over HTTPS; backup, delete all rooms, restore returned every row; restart paused running matches; a forged `X-Forwarded-For` did not avoid the room creation limit.
 
 ## Unverified
-The new CI container job until it runs on GitHub. Production containers on Windows Docker Desktop. A public domain with a Let's Encrypt certificate. Network-address certificates on phones. Real phones, Safari and Firefox. Sound on real devices. Screen readers. A quorum replay in a real browser (covered by server and component tests). The animated sea on real graphics hardware. Game balance with real people.
+The new CI container job until it runs on GitHub. Production containers on Windows Docker Desktop. A public domain with a Let's Encrypt certificate. Network-address certificates on phones. Real phones, Safari and Firefox. Sound on real devices. Screen readers. A quorum replay in a real browser (covered by server and component tests). The animated sea, the 3D table and cards on real graphics hardware and phones (frame rate, battery). Game balance with real people.
 
 ## Remaining risks
 - The GitHub repository is public, so anyone can read the answers. Make it private, or write unpublished decks before real play.
