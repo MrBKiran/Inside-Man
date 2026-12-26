@@ -225,6 +225,8 @@ test('leaving the lobby frees the seat', async ({ browser }) => {
   await guest.page.getByLabel('Your name').fill('Bram');
   await guest.page.getByRole('button', { name: 'Take a seat' }).click();
   await expect(host.page.getByText('Bram')).toBeVisible();
+  // The host can hear of the join before the guest's reply arrives, while the guest is still on the invitation.
+  await expect(guest.page).toHaveURL(/\/room\//);
   const room = guest.page.url();
 
   await guest.page.getByRole('button', { name: 'Leave this room' }).click();
