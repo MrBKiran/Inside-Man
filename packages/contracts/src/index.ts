@@ -12,6 +12,8 @@ export type Job = (typeof JOBS)[number];
 export const MAX_NAME_LENGTH = 24;
 /** Length of each timed phase, for drawing countdowns. The server's clock decides when one ends. */
 export const PHASE_SECONDS = { briefing: 20, discussion: 120, ballot: 30, result: 15, handoff: 30 } as const;
+/** How long a dropped player has to come back before the match pauses and a missing host is replaced. */
+export const RECONNECT_GRACE_SECONDS = 30;
 
 /** Shown to other players: trimmed, no control or invisible formatting characters. */
 export const playerName = z
@@ -89,6 +91,7 @@ export interface PlayerView {
 
 export type Phase = 'briefing' | 'discussion' | 'ballot' | 'result' | 'handoff' | 'ended';
 export type Allegiance = 'loyal' | 'insider';
+export type PauseReason = 'host' | 'quorum' | 'disconnect' | 'restart';
 
 /** One job's evidence for the current round. A player only receives their own. */
 export type EvidenceCard =
@@ -169,13 +172,18 @@ export interface MatchView {
   readonly phaseId: string;
   /** Null while paused, in untimed rooms and after the end. */
   readonly endsAt: string | null;
-  /** `quorum` means too few voted and the round will be replayed. */
-  readonly paused: { readonly reason: 'host' | 'quorum'; readonly remainingMs: number | null } | null;
+  /**
+   * `quorum`: too few voted and the round will be replayed. `disconnect`: someone stayed away past the
+   * reconnect grace. `restart`: the server restarted. The host resumes in every case.
+   */
+  readonly paused: { readonly reason: PauseReason; readonly remainingMs: number | null } | null;
   readonly results: readonly RoundOutcome[];
   /** This round's public reports, oldest first. */
   readonly reports: readonly ReportView[];
   /** Untimed rooms: who is ready for the next phase. */
   readonly doneSeats: readonly Seat[];
+  /** How many must be ready: everyone who has not dropped out, and never fewer than three. */
+  readonly doneNeeded: number;
   readonly debrief: DebriefView | null;
   /** The requesting seat's secrets only. */
   readonly you: {
@@ -201,6 +209,25 @@ export interface RoomView {
 /** The view pushed over a socket, which also knows who is connected. */
 export interface LiveRoomView extends RoomView {
   readonly connected: readonly Seat[];
+}
+
+/** A single-use link token that brings a player back to their own seat on another device. */
+export interface RecoveryCreated {
+  readonly recoveryToken: string;
+  readonly expiresAt: string;
+}
+export const recoverRequest = z.strictObject({ recoveryToken: secretToken, commandId });
+
+export interface PastMatch {
+  readonly number: number;
+  readonly endedAt: string;
+  readonly players: readonly { readonly seat: Seat; readonly name: string }[];
+  readonly debrief: DebriefView;
+}
+
+export interface MatchHistory {
+  /** Finished matches this seat played in this room, newest first. */
+  readonly matches: readonly PastMatch[];
 }
 
 export interface ErrorBody {
@@ -230,6 +257,8 @@ export interface ClientToServerEvents {
   'phase.done': Command<z.input<typeof phaseRequest>, { done: true }>;
   'room.pause': Command<z.input<typeof commandRequest>, { paused: true }>;
   'room.resume': Command<z.input<typeof commandRequest>, { paused: false }>;
+  /** Host only, after a match: back to the lobby with the same seats. */
+  'room.rematch': Command<z.input<typeof commandRequest>, { rematch: true }>;
 }
 
 export interface ServerToClientEvents {

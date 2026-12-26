@@ -14,6 +14,8 @@ import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { buildServer } from '../src/server.js';
 import type { Deps } from '../src/services/deps.js';
 import { RoomEvents } from '../src/services/events.js';
+import { expireGrace } from '../src/services/presence.js';
+import { createRecovery, recoverSeat } from '../src/services/recovery.js';
 import { joinRoom, createInvitation } from '../src/services/lobby.js';
 import {
   answer,
@@ -319,6 +321,37 @@ describeDb('live play', () => {
     [view] = await tick(players, table.roomId);
     for (let sent = 0; sent < 12; sent += 1) expect(await submit()).toMatchObject({ ok: true });
     expect(await submit()).toMatchObject({ error: { code: 'too-many-reports' } });
+  });
+
+  it('notices who has dropped, pauses, passes on the host and drops a replaced device', async () => {
+    const table = await startedTable(deps);
+    const players = await table5(table);
+    const seatsOnline = () => players[1]!.view().connected;
+    await vi.waitFor(() => expect(seatsOnline()).toHaveLength(5));
+
+    players[0]!.socket.disconnect();
+    await vi.waitFor(() => expect(seatsOnline()).toEqual([2, 3, 4, 5]));
+    await vi.waitFor(async () => {
+      const { rows } = await testDb.db.query(
+        'SELECT seat FROM seats WHERE room_id = $1 AND absent_since IS NOT NULL',
+        [table.roomId],
+      );
+      expect(rows).toEqual([{ seat: 1 }]);
+    });
+    clock.advance(30);
+    await expireGrace(deps, (error) => {
+      throw error;
+    });
+    await vi.waitFor(() => expect(players[1]!.view().match!.paused?.reason).toBe('disconnect'));
+    expect(players[1]!.view().players.find((player) => player.host)!.seat).toBe(2);
+    expect(await send(players[1]!, 'room.resume', { commandId: randomUUID() })).toMatchObject({ ok: true });
+
+    const { recoveryToken } = await createRecovery(deps, table.roomId, table.players[2]!.sessionToken);
+    const back = await recoverSeat(deps, table.roomId, { recoveryToken, commandId: randomUUID() });
+    await vi.waitFor(() => expect(players[2]!.socket.connected).toBe(false));
+    expect(players[2]!.received.at(-1)![0]).toBe('session.ended');
+    const returned = await connect(back);
+    expect(returned.view().seat).toBe(3);
   });
 
   it('keeps at most three connections open for one sign-in', async () => {

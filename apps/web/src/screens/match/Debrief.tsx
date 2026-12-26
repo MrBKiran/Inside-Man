@@ -1,12 +1,18 @@
 import { ROUTES, type DebriefView, type LiveRoomView, type Seat } from '@inside-man/contracts';
-import { useEffect } from 'react';
-import { Link } from 'react-router';
+import { useEffect, type ReactNode } from 'react';
 import { SeaChart } from '../../components/SeaChart.js';
 import { RouteName } from '../../components/ui.js';
 import { JOB_NAMES, REJECTIONS } from '../../lib/text.js';
 import { useScene } from '../../scene/store.js';
 
-export function Debrief({ view, debrief }: { view: LiveRoomView; debrief: DebriefView }) {
+interface Props {
+  readonly view: LiveRoomView;
+  readonly debrief: DebriefView;
+  /** What to do next, shown under the last round. */
+  readonly children?: ReactNode;
+}
+
+export function Debrief({ view, debrief, children }: Props) {
   const name = (seat: Seat) => view.players.find((player) => player.seat === seat)?.name ?? `Seat ${seat}`;
   const { team, insiders } = debrief;
   const setScene = useScene((state) => state.set);
@@ -117,9 +123,7 @@ export function Debrief({ view, debrief }: { view: LiveRoomView; debrief: Debrie
         </section>
       ))}
 
-      <Link to="/" className="button w-full">
-        Play again in a new room
-      </Link>
+      {children}
     </div>
   );
 }

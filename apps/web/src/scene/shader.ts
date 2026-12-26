@@ -14,6 +14,7 @@ uniform float dawn;
 uniform float dark;
 uniform vec3 tint;
 uniform vec3 flare; // how brightly each lamp burns
+uniform vec2 harbour; // where the middle lamp sits and how far apart they are
 
 float hash(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
@@ -53,10 +54,6 @@ vec3 sky(vec2 uv, float aspect) {
   float star = step(0.9965, hash(cell)) * (0.5 + 0.5 * sin(time * 1.3 + hash(cell + 7.0) * 40.0));
   col += star * smoothstep(0.12, 0.6, h) * (1.0 - smoothstep(0.4, 0.7, cloud)) * (1.0 - storm) * (1.0 - dawn) * 0.8;
 
-  // the moon
-  vec2 moon = vec2((uv.x - 0.66) * aspect, uv.y - (horizon + (1.0 - horizon) * 0.55));
-  float d = length(moon);
-  col += vec3(0.75, 0.83, 0.86) * (smoothstep(0.030, 0.027, d) * 0.85 + exp(-d * 13.0) * 0.22) * (1.0 - dawn) * (1.0 - storm * 0.7);
   return col;
 }
 
@@ -71,6 +68,10 @@ void main() {
 
   if (uv.y > horizon) {
     col = sky(uv, aspect);
+    vec2 moon = vec2((uv.x - 0.66) * aspect, uv.y - (horizon + (1.0 - horizon) * 0.55));
+    float m = length(moon);
+    col += vec3(0.75, 0.83, 0.86) * (smoothstep(0.030, 0.027, m) * 0.8 + exp(-m * 13.0) * 0.2) *
+      (1.0 - dawn) * (1.0 - storm * 0.7);
     // a lighthouse sweeping from the left headland
     vec2 from = vec2((uv.x - 0.07) * aspect, uv.y - (horizon + 0.075));
     float angle = atan(from.y, from.x);
@@ -101,10 +102,9 @@ void main() {
   col += mix(vec3(0.12, 0.21, 0.25), vec3(0.5, 0.3, 0.22), dawn) * exp(-abs(uv.y - horizon) * 28.0) * fog * 0.75;
 
   // harbour lamps and their reflections
-  float spread = min(0.30, 0.30 * aspect + 0.10);
   for (int i = 0; i < 3; i++) {
     float power = i == 0 ? flare.x : (i == 1 ? flare.y : flare.z);
-    float x = 0.5 + (float(i) - 1.0) * spread;
+    float x = harbour.x + (float(i) - 1.0) * harbour.y;
     vec2 lamp = vec2((uv.x - x) * aspect, uv.y - (horizon + 0.012));
     float d = length(lamp);
     float pulse = 0.9 + 0.1 * sin(time * 2.0 + float(i) * 2.1);

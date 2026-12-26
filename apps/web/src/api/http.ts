@@ -1,5 +1,11 @@
-/** The HTTP half of the API: creating, joining, inviting and leaving. */
-import type { ErrorBody, InvitationCreated, SeatCredentials } from '@inside-man/contracts';
+/** The HTTP half of the API: creating, joining, inviting, leaving, rejoining and past matches. */
+import type {
+  ErrorBody,
+  InvitationCreated,
+  MatchHistory,
+  RecoveryCreated,
+  SeatCredentials,
+} from '@inside-man/contracts';
 
 export class ApiError extends Error {
   constructor(
@@ -54,3 +60,18 @@ export const leaveRoom = (seat: SeatCredentials) =>
 /** The token goes after `#`, which browsers never send to a server or put in its logs. */
 export const invitationLink = (origin: string, roomId: string, token: string) =>
   `${origin}/join/${roomId}#${token}`;
+
+export const createRecovery = (seat: SeatCredentials) =>
+  request<RecoveryCreated>('POST', `/v1/rooms/${seat.roomId}/me/recovery`, undefined, seat.sessionToken);
+
+export const recoverSeat = (roomId: string, recoveryToken: string, commandId: string) =>
+  request<SeatCredentials>('POST', `/v1/rooms/${encodeURIComponent(roomId)}/recover`, {
+    recoveryToken,
+    commandId,
+  });
+
+export const fetchHistory = (seat: SeatCredentials) =>
+  request<MatchHistory>('GET', `/v1/rooms/${seat.roomId}/history`, undefined, seat.sessionToken);
+
+export const rejoinLink = (origin: string, roomId: string, token: string) =>
+  `${origin}/rejoin/${roomId}#${token}`;

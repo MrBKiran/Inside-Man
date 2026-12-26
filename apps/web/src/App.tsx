@@ -1,11 +1,12 @@
 import { Settings } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Link, Route, Routes } from 'react-router';
+import { Link, Route, Routes, useLocation } from 'react-router';
 import { Message } from './components/ui.js';
 import { unlockSound } from './lib/sound.js';
 import { Backdrop } from './scene/Backdrop.js';
 import { Home } from './screens/Home.js';
 import { Join } from './screens/Join.js';
+import { Rejoin } from './screens/Rejoin.js';
 import { Room } from './screens/Room.js';
 import { TEXT_SIZES, useSettings } from './state/settings.js';
 
@@ -47,6 +48,8 @@ function Preferences() {
 
 export function App() {
   const textSize = useSettings((state) => state.textSize);
+  // The start page has the title in large letters already.
+  const home = useLocation().pathname === '/';
   useEffect(() => {
     document.documentElement.dataset.textSize = textSize;
   }, [textSize]);
@@ -61,7 +64,7 @@ export function App() {
     <>
       <Backdrop />
       <header className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
-        <Link to="/" className="font-display text-2xl font-black tracking-wide">
+        <Link to="/" className={`font-display text-2xl font-black tracking-wide ${home ? 'invisible' : ''}`}>
           Inside Man
         </Link>
         <Preferences />
@@ -70,6 +73,7 @@ export function App() {
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/join/:roomId" element={<Join />} />
+          <Route path="/rejoin/:roomId" element={<Rejoin />} />
           <Route path="/room/:roomId" element={<Room />} />
           <Route
             path="*"

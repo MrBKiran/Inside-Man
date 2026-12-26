@@ -1,7 +1,8 @@
 /**
  * Draws the sea behind every screen with one WebGL triangle. It renders below screen resolution at
  * 30 frames a second to spare phone batteries, stops while the tab is hidden, and holds still for
- * people who prefer reduced motion. Without WebGL the CSS gradient underneath remains.
+ * people who prefer reduced motion or whose device cannot draw it smoothly. Without WebGL the CSS
+ * gradient underneath remains.
  */
 import { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router';
@@ -50,6 +51,8 @@ export function Backdrop() {
   /** The horizon sits low on the start page, where the sea is the picture, and high in play. */
   const horizon = useRef(0);
   horizon.current = home ? 0.5 : 0.82;
+  const atHome = useRef(home);
+  atHome.current = home;
   const redraw = useRef<() => void>(() => {});
 
   useEffect(() => redraw.current(), [home]);
@@ -68,7 +71,7 @@ export function Backdrop() {
     gl.vertexAttribPointer(corner, 2, gl.FLOAT, false, 0, 0);
     const uniform = (name: string) => gl.getUniformLocation(program, name);
     const at = Object.fromEntries(
-      ['size', 'time', 'horizon', 'storm', 'dawn', 'dark', 'tint', 'flare'].map((n) => [n, uniform(n)]),
+      ['size', 'time', 'horizon', 'harbour', 'storm', 'dawn', 'dark', 'tint', 'flare'].map((n) => [n, uniform(n)]),
     );
 
     const still = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -80,12 +83,17 @@ export function Backdrop() {
     };
     let frame = 0;
     let last = 0;
+    // A machine that cannot keep up (no graphics chip, say) gets a still sea instead of a slow page.
+    let frames = 0;
+    let spent = 0;
+    let struggling = false;
+    const holds = () => still.matches || struggling;
 
     function draw(stamp: number): void {
       const { mood, route } = useScene.getState();
       const look = LOOKS[mood];
       // Ease towards the new mood; reduced motion jumps straight there.
-      const step = still.matches ? 1 : 0.05;
+      const step = holds() ? 1 : 0.05;
       const ease = (from: number, to: number) => from + (to - from) * step;
       now.storm = ease(now.storm, look.storm);
       now.dawn = ease(now.dawn, look.dawn);
@@ -97,7 +105,9 @@ export function Backdrop() {
         return ease(value, chosen < 0 ? look.lamps : i === chosen ? 2.4 : 0.15);
       });
 
-      const scale = Math.min(window.devicePixelRatio, 2) * 0.6;
+      // Never more than about a million pixels, however sharp the screen.
+      const area = element.clientWidth * element.clientHeight;
+      const scale = Math.min(Math.min(window.devicePixelRatio, 2) * 0.6, Math.sqrt(1_000_000 / area));
       const width = Math.round(element.clientWidth * scale);
       const height = Math.round(element.clientHeight * scale);
       if (element.width !== width || element.height !== height) {
@@ -106,8 +116,11 @@ export function Backdrop() {
         gl!.viewport(0, 0, width, height);
       }
       gl!.uniform2f(at.size!, width, height);
-      gl!.uniform1f(at.time!, still.matches ? 12 : (stamp / 1000) % 3600);
+      gl!.uniform1f(at.time!, holds() ? 12 : (stamp / 1000) % 3600);
       gl!.uniform1f(at.horizon!, now.horizon);
+      // On a wide start page the lamps sit clear of the form on the right.
+      const aside = atHome.current && element.clientWidth >= 1024;
+      gl!.uniform2f(at.harbour!, aside ? 0.36 : 0.5, aside ? 0.18 : 0.29);
       gl!.uniform1f(at.storm!, now.storm);
       gl!.uniform1f(at.dawn!, now.dawn);
       gl!.uniform1f(at.dark!, now.dark);
@@ -118,13 +131,25 @@ export function Backdrop() {
 
     function loop(stamp: number): void {
       frame = requestAnimationFrame(loop);
-      if (stamp - last < 32) return;
+      const gap = stamp - last;
+      if (gap < 32) return;
       last = stamp;
+      // Longer gaps are a hidden tab or a sleeping phone, not slow drawing.
+      if (gap < 1000) {
+        frames += 1;
+        spent += gap;
+      }
+      if (frames === 30) {
+        struggling = spent / frames > 70;
+        frames = 0;
+        spent = 0;
+        if (struggling) cancelAnimationFrame(frame);
+      }
       draw(stamp);
     }
     function restart(): void {
       cancelAnimationFrame(frame);
-      if (still.matches) draw(0);
+      if (holds()) draw(0);
       else frame = requestAnimationFrame(loop);
     }
     redraw.current = restart;

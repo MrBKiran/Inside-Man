@@ -151,6 +151,41 @@ test('five players finish all four rounds and the debrief', async ({ browser }) 
   for (const player of players) expect(player.errors).toEqual([]);
   // Phones must not scroll sideways.
   expect(await second.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+
+  // The same five seats go again, and the finished match stays readable.
+  await host.getByRole('button', { name: 'Rematch with the same crew' }).click();
+  for (const { page } of players) await expect(page.getByRole('heading', { name: 'Waiting to sail' })).toBeVisible();
+  const past = second.getByRole('region', { name: 'Past matches' });
+  await past.getByText(/^Match 1:/).click();
+  await expect(past).toContainText('Insider, rounds 1 and 2:');
+  await shot(second, '11-rematch-lobby-phone');
+});
+
+test('a dropped host pauses the match, is replaced, and rejoins on another device', async ({ browser }) => {
+  const players = await seatEveryone(browser, false);
+  const [host, second] = [players[0]!.page, players[1]!.page];
+
+  await host.getByRole('button', { name: 'Get my rejoin link' }).click();
+  const link = await host.getByRole('textbox').inputValue();
+  await host.close();
+
+  // Thirty seconds of grace, then the clock stops and seat two takes over.
+  const paused = second.getByText(/Waiting for Ada\./);
+  await expect(paused).toBeVisible({ timeout: 45_000 });
+  await expect(second.getByText('You are the host now.')).toBeVisible();
+  await shot(second, '12-dropout-phone');
+
+  const back = await openPlayer(browser, true);
+  await back.page.goto(link);
+  await back.page.getByRole('button', { name: 'Take back my seat' }).click();
+  await expect(back.page.getByRole('region', { name: 'Your orders' })).toBeVisible();
+  await expect(second.getByText('Everyone is back. The host can resume.')).toBeVisible();
+  await expect(back.page.getByRole('button', { name: 'Resume' })).toHaveCount(0);
+
+  await second.getByRole('button', { name: 'Resume' }).click();
+  await expect(back.page.getByText('Everyone is back.')).toHaveCount(0);
+  await expect(back.page.getByRole('timer')).toBeVisible();
+  for (const player of [...players.slice(1), back]) expect(player.errors).toEqual([]);
 });
 
 test('a timed room counts down and the host can pause it', async ({ browser }) => {

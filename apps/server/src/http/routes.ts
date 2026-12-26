@@ -3,6 +3,7 @@ import {
   createRoomRequest,
   joinRoomRequest,
   readyRequest,
+  recoverRequest,
   roomParams,
   secretToken,
 } from '@inside-man/contracts';
@@ -10,7 +11,9 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Deps } from '../services/deps.js';
 import { AppError } from '../services/errors.js';
 import { startMatch } from '../services/gameplay.js';
+import { getMatchHistory } from '../services/history.js';
 import { createInvitation, createRoom, joinRoom, leaveRoom, setReady } from '../services/lobby.js';
+import { createRecovery, recoverSeat } from '../services/recovery.js';
 import { getRoomView } from '../services/views.js';
 
 function bearerToken(request: FastifyRequest): string {
@@ -44,6 +47,20 @@ export function registerRoutes(app: FastifyInstance, deps: Deps): void {
 
   app.get('/v1/rooms/:roomId/me', async (request) =>
     getRoomView(deps, roomOf(request), bearerToken(request)),
+  );
+
+  app.post('/v1/rooms/:roomId/me/recovery', perMinute(30), async (request, reply) => {
+    const recovery = await createRecovery(deps, roomOf(request), bearerToken(request));
+    return reply.code(201).send(recovery);
+  });
+
+  app.post('/v1/rooms/:roomId/recover', perMinute(20), async (request, reply) => {
+    const body = recoverRequest.parse(request.body);
+    return reply.code(201).send(await recoverSeat(deps, roomOf(request), body));
+  });
+
+  app.get('/v1/rooms/:roomId/history', async (request) =>
+    getMatchHistory(deps, roomOf(request), bearerToken(request)),
   );
 
   app.delete('/v1/rooms/:roomId/me', async (request, reply) => {

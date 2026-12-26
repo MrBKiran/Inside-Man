@@ -8,12 +8,14 @@ import {
   startMatch as dealMatch,
   VARIANT_IDS,
   type BallotRejection,
+  type VariantId,
 } from '@inside-man/engine';
 import { runCommand } from './commands.js';
 import type { Deps } from './deps.js';
 import { AppError } from './errors.js';
 import { insertMatch, loadBallotBox, loadMatch, openRound, saveBallot, setPhase } from './matchStore.js';
 import { listSeats, requireHost, requireStatus } from './rooms.js';
+import { extendSessions } from './sessions.js';
 
 /** Stops one player flooding the board. Counted per round attempt. */
 export const MAX_REPORTS_PER_ROUND = 12;
@@ -32,13 +34,40 @@ export async function startMatch(
     if (seats.length !== SEATS.length || !seats.every((seat) => seat.ready)) {
       throw new AppError('not-ready', 'All five seats must be occupied and ready');
     }
-    const variant = VARIANT_IDS[drawIndex(deps.random, VARIANT_IDS.length)]!;
+    // A rematch avoids decks this room has already seen the answers to, while any are left.
+    const played = await tx.query<{ variant: VariantId }>(
+      'SELECT variant FROM matches WHERE room_id = $1 ORDER BY number',
+      [roomId],
+    );
+    const unseen = VARIANT_IDS.filter((id) => !played.rows.some((row) => row.variant === id));
+    const choices = unseen.length > 0 ? unseen : VARIANT_IDS.filter((id) => id !== played.rows.at(-1)?.variant);
+    const variant = choices[drawIndex(deps.random, choices.length)]!;
     const state = dealMatch(NIGHT_FERRY_VARIANTS[variant], SEATS, deps.random);
     const matchId = await insertMatch(tx, roomId, variant, state, now);
     await openRound(tx, matchId, state, now);
     await setPhase(tx, matchId, 'briefing', { untimed: room.untimed, now });
     await tx.query("UPDATE rooms SET status = 'in-match', updated_at = $2 WHERE id = $1", [roomId, now]);
+    // Someone already missing must still pause this match, once their grace is over.
+    await tx.query('UPDATE seats SET gone = false WHERE room_id = $1', [roomId]);
     return { started: true as const };
+  });
+}
+
+/** Host only, after a match: the same five seats return to the lobby and must ready up again. */
+export async function rematch(
+  deps: Deps,
+  roomId: string,
+  token: string,
+  input: { commandId: string },
+): Promise<{ rematch: true }> {
+  const command = { id: input.commandId, type: 'room.rematch', payload: {} };
+  return runCommand(deps, roomId, token, command, async ({ tx, room, session, now }) => {
+    requireHost(room, session.seat);
+    requireStatus(room, 'finished');
+    await tx.query("UPDATE rooms SET status = 'lobby', updated_at = $2 WHERE id = $1", [roomId, now]);
+    await tx.query('UPDATE seats SET ready = false WHERE room_id = $1', [roomId]);
+    await extendSessions(tx, roomId, now);
+    return { rematch: true as const };
   });
 }
 
