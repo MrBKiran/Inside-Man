@@ -1,0 +1,139 @@
+@import 'tailwindcss';
+
+/* Night crossing: deep water, chart-room surfaces, and three signal lamps that always mean a route. */
+@theme {
+  --color-*: initial;
+  --color-sea: #0e2130;
+  --color-deck: #173245;
+  --color-rail: #35586c;
+  --color-fog: #e6eeec;
+  --color-haze: #a3bac1;
+  --color-slip: #dfe8da;
+  --color-ink: #12242f;
+  --color-amber: #f2b632;
+  --color-blue: #6fb1ff;
+  --color-cedar: #6cc68f;
+  --color-flare: #ff8a75;
+
+  --font-display: 'Big Shoulders Variable', 'Arial Narrow', sans-serif;
+  --font-sans: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
+}
+
+html {
+  background: var(--color-sea);
+  color: var(--color-fog);
+  color-scheme: dark;
+}
+html[data-text-size='large'] {
+  font-size: 112.5%;
+}
+html[data-text-size='largest'] {
+  font-size: 130%;
+}
+body {
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  min-height: 100dvh;
+}
+
+@layer base {
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    font-weight: 800;
+    line-height: 1.05;
+    text-wrap: balance;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-fog);
+    outline-offset: 2px;
+  }
+  button:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+}
+
+@layer components {
+  .button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+    padding: 0.5rem 1.1rem;
+    border-radius: 3px;
+    border: 1px solid var(--color-fog);
+    background: var(--color-fog);
+    color: var(--color-ink);
+    font-weight: 700;
+  }
+  .button:disabled {
+    opacity: 0.45;
+  }
+  .button-quiet {
+    background: transparent;
+    border-color: var(--color-rail);
+    color: var(--color-fog);
+  }
+  .field {
+    width: 100%;
+    min-height: 2.75rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: 3px;
+    border: 1px solid var(--color-rail);
+    background: var(--color-sea);
+    color: var(--color-fog);
+  }
+  /* A lit signal lamp. Colour is always backed by the route's name. */
+  .lamp {
+    display: inline-block;
+    flex: none;
+    width: 0.9em;
+    height: 0.9em;
+    border-radius: 999px;
+    background: currentColor;
+    box-shadow: 0 0 0.7em 0.05em currentColor;
+  }
+}
+
+/* The one orchestrated moment: the three lamps come on across the water. */
+.harbour .beacon {
+  animation: light-up 900ms ease-out both;
+}
+.harbour .beacon:nth-child(2) {
+  animation-delay: 350ms;
+}
+.harbour .beacon:nth-child(3) {
+  animation-delay: 700ms;
+}
+.harbour .reflection {
+  height: 3.5rem;
+  width: 0.5rem;
+  background: repeating-linear-gradient(currentColor 0 3px, transparent 3px 8px);
+  mask-image: linear-gradient(black, transparent);
+}
+@keyframes light-up {
+  from {
+    opacity: 0;
+    filter: brightness(2);
+  }
+  to {
+    opacity: 1;
+    filter: brightness(1);
+  }
+}
+
+.outcome-lamp {
+  animation: light-up 1200ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
