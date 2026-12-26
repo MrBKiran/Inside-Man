@@ -1,10 +1,10 @@
-import { MAX_NAME_LENGTH, playerName, ROUTES } from '@inside-man/contracts';
+import { MAX_NAME_LENGTH, playerName } from '@inside-man/contracts';
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { createRoom } from '../api/http.js';
+import { SeaChart } from '../components/SeaChart.js';
 import { Problem } from '../components/ui.js';
 import { saveSeat } from '../lib/session.js';
-import { ROUTE_STYLES } from '../lib/text.js';
 
 export function Home() {
   const navigate = useNavigate();
@@ -31,34 +31,16 @@ export function Home() {
 
   return (
     <div className="mx-auto max-w-5xl px-4 pb-16">
-      <div aria-hidden className="harbour mt-6 flex max-w-md justify-between px-6 text-2xl">
-        {ROUTES.map((route) => (
-          <span key={route} className={`beacon flex flex-col items-center gap-3 ${ROUTE_STYLES[route].text}`}>
-            <span className="lamp" />
-            <span className="reflection" />
-          </span>
-        ))}
-      </div>
-
-      <div className="mt-8 grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <div>
-          <h1 className="max-w-2xl text-5xl sm:text-7xl">
+      <div className="grid gap-8 lg:min-h-[calc(100svh-6rem)] lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-center">
+        <div className="rise pt-8 [text-shadow:0_4px_30px_rgb(0_0_0/0.9)] lg:self-start lg:pt-[8svh]">
+          <h1 className="text-[clamp(4.5rem,20vw,9rem)] leading-[0.82] tracking-tight uppercase">Inside Man</h1>
+          <p className="mt-4 max-w-lg font-display text-3xl leading-tight font-bold">
             Five of you hold the way home. One wants you lost.
-          </h1>
-          <p className="mt-5 max-w-xl text-lg text-haze">
-            A research crew is stranded and the night ferry can take one of three routes. Each player sees one
-            piece of the evidence. Talk it over, vote in secret, and watch for the person who gains when you
-            choose wrong.
           </p>
-          <ul className="mt-6 max-w-xl space-y-2 text-haze">
-            <li>Five players, each on a phone or computer, in one room or on a call.</li>
-            <li>Four rounds, about 15 minutes. Three safe routes rescue the crew.</li>
-            <li>A new insider takes over after round two.</li>
-          </ul>
         </div>
 
-        <form onSubmit={submit} className="space-y-4 self-start border-t-4 border-fog bg-deck p-5" noValidate>
-          <h2 className="text-3xl">Start a room</h2>
+        <form onSubmit={submit} className="glass space-y-4 p-5 max-lg:mt-16" noValidate>
+          <h2 className="text-4xl">Start a room</h2>
           <label className="block">
             Your name
             <input
@@ -87,6 +69,22 @@ export function Home() {
           </button>
           <p className="text-sm text-haze">Joining someone else? Open the invitation link they sent you.</p>
         </form>
+      </div>
+
+      <div className="mt-12 grid items-center gap-8 lg:grid-cols-2">
+        <SeaChart className="glass p-2" />
+        <div className="space-y-4">
+          <p className="text-lg">
+            A research crew is stranded and the night ferry can take one of three routes. Each player sees one
+            piece of the evidence. Talk it over, vote in secret, and watch for the person who gains when you
+            choose wrong.
+          </p>
+          <ul className="space-y-2 text-haze">
+            <li>Five players, each on a phone or computer, in one room or on a call.</li>
+            <li>Four rounds, about 15 minutes. Three safe routes rescue the crew.</li>
+            <li>A new insider takes over after round two.</li>
+          </ul>
+        </div>
       </div>
     </div>
   );

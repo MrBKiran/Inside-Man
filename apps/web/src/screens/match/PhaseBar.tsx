@@ -10,9 +10,11 @@ interface Props {
   readonly host: boolean;
   readonly disabled: boolean;
   onPause(paused: boolean): void;
+  /** Told when the last ten seconds begin and end. */
+  onUrgent(urgent: boolean): void;
 }
 
-export function PhaseBar({ match, offset, host, disabled, onPause }: Props) {
+export function PhaseBar({ match, offset, host, disabled, onPause, onUrgent }: Props) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     setNow(Date.now());
@@ -24,51 +26,60 @@ export function PhaseBar({ match, offset, host, disabled, onPause }: Props) {
   const left = remainingMs(match, offset, now);
   const total = match.phase === 'ended' ? 0 : PHASE_SECONDS[match.phase] * 1000;
   const urgent = left !== null && left <= 10_000 && !match.paused;
+  const counting = match.phase === 'discussion' || match.phase === 'ballot';
+  useEffect(() => onUrgent(urgent && counting), [urgent, counting, onUrgent]);
 
   return (
-    <div>
-      <div className="flex items-end justify-between gap-4">
-        <div>
-          <h1 className="text-4xl" aria-live="polite">
-            {PHASE_NAMES[match.phase]}
-          </h1>
-          <p className="text-haze">
-            Round {match.round} of 4{match.attempt > 1 ? ', replay' : ''}
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          {left === null ? (
-            <span className="text-haze">No time limit</span>
-          ) : (
+    <div className="flex items-end justify-between gap-3">
+      <div className="min-w-0">
+        <p className="text-haze">
+          Round {match.round} of 4{match.attempt > 1 ? ', replay' : ''}
+        </p>
+        <h1 key={match.phaseId} className="announce text-5xl sm:text-7xl" aria-live="polite">
+          {PHASE_NAMES[match.phase]}
+        </h1>
+      </div>
+      <div className="flex flex-none items-center gap-3">
+        {host && (
+          <button
+            type="button"
+            className="button button-quiet px-3"
+            disabled={disabled}
+            onClick={() => onPause(!match.paused)}
+          >
+            {match.paused ? <Play aria-hidden size={18} /> : <Pause aria-hidden size={18} />}
+            <span className="sr-only sm:not-sr-only">{match.paused ? 'Resume' : 'Pause'}</span>
+          </button>
+        )}
+        {left === null ? (
+          <span className="max-w-16 text-right text-sm text-haze">No time limit</span>
+        ) : (
+          <span className="relative grid size-24 place-items-center">
+            {/* the ring drains as the phase runs out */}
+            <svg aria-hidden viewBox="0 0 100 100" className="absolute inset-0 -rotate-90">
+              <circle cx="50" cy="50" r="45" fill="rgb(6 18 28 / 0.75)" stroke="#2b4b5f" strokeWidth="6" />
+              <circle
+                key={match.phaseId}
+                cx="50"
+                cy="50"
+                r="45"
+                fill="none"
+                pathLength="1"
+                stroke={urgent ? '#ff705c' : '#eaf0ee'}
+                strokeWidth="6"
+                strokeDasharray="1"
+                strokeDashoffset={total > 0 ? 1 - Math.min(1, left / total) : 1}
+                className="transition-[stroke-dashoffset] duration-300 ease-linear"
+              />
+            </svg>
             <span
               role="timer"
               aria-label="Time left"
-              className={`font-display text-5xl font-extrabold tabular-nums ${urgent ? 'text-flare' : ''}`}
+              className={`relative font-display text-3xl font-black tabular-nums ${urgent ? 'pulse text-flare' : ''}`}
             >
               {formatClock(left)}
             </span>
-          )}
-          {host && (
-            <button
-              type="button"
-              className="button button-quiet"
-              disabled={disabled}
-              onClick={() => onPause(!match.paused)}
-            >
-              {match.paused ? <Play aria-hidden size={18} /> : <Pause aria-hidden size={18} />}
-              {match.paused ? 'Resume' : 'Pause'}
-            </button>
-          )}
-        </div>
-      </div>
-      <div aria-hidden className={`mt-2 h-1 ${left === null ? '' : 'bg-rail'}`}>
-        {left !== null && total > 0 && (
-          <div
-            // A new phase starts full instead of sliding back up.
-            key={match.phaseId}
-            className={`h-full origin-left transition-transform duration-300 ease-linear ${urgent ? 'bg-flare' : 'bg-fog'}`}
-            style={{ transform: `scaleX(${Math.min(1, left / total)})` }}
-          />
+          </span>
         )}
       </div>
     </div>

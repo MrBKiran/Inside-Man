@@ -15,7 +15,11 @@ export default defineConfig({
   use: {
     baseURL: 'http://localhost:5173',
     trace: 'off',
-    ...(executablePath ? { launchOptions: { executablePath } } : {}),
+    launchOptions: {
+      // Draws the sea backdrop on machines without a graphics card, such as CI runners.
+      args: ['--enable-unsafe-swiftshader'],
+      ...(executablePath ? { executablePath } : {}),
+    },
   },
   webServer: [
     {

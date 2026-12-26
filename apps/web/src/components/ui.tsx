@@ -15,8 +15,8 @@ export function RouteName({ route, className = '' }: { route: Route; className?:
 /** A full-screen state with one thing to say and, usually, one way out. */
 export function Message({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <section className="mx-auto max-w-md px-4 py-16">
-      <h1 className="text-4xl">{title}</h1>
+    <section className="glass rise mx-auto mt-16 max-w-md p-6 max-sm:mx-4">
+      <h1 className="text-5xl">{title}</h1>
       <div className="mt-3 space-y-4 text-haze">{children}</div>
     </section>
   );

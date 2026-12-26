@@ -1,5 +1,7 @@
 import { ROUTES, type MatchView, type Route } from '@inside-man/contracts';
+import { Lock } from 'lucide-react';
 import { useState } from 'react';
+import { SeaChart } from '../../components/SeaChart.js';
 import { Problem } from '../../components/ui.js';
 import { ROUTE_STYLES } from '../../lib/text.js';
 import type { Send } from '../../state/room.js';
@@ -27,6 +29,7 @@ export function Ballot({ match, send, disabled }: Props) {
   const newer = confirmed?.phaseId === match.phaseId && confirmed.revision > (stored?.revision ?? 0) ? confirmed : null;
   const chosen = newer ? newer.route : (stored?.route ?? null);
   const revision = newer ? newer.revision : (stored?.revision ?? 0);
+  const closed = disabled || sending !== null;
 
   async function vote(route: Route) {
     setSending(route);
@@ -42,26 +45,28 @@ export function Ballot({ match, send, disabled }: Props) {
   }
 
   return (
-    <section aria-label="Your vote" className="space-y-3">
-      <h2 className="text-3xl">Which route?</h2>
+    <section aria-label="Your vote" className="glass space-y-3 p-4">
+      <h2 className="text-4xl">Which route?</h2>
       <div className="grid grid-cols-3 gap-2">
         {ROUTES.map((route) => (
           <button
             key={route}
             type="button"
             aria-pressed={chosen === route}
-            disabled={disabled || sending !== null}
+            disabled={closed}
             onClick={() => vote(route)}
-            className={`flex min-h-32 flex-col items-center justify-center gap-3 border-2 ${ROUTE_STYLES[route].border} ${
-              chosen === route ? `${ROUTE_STYLES[route].bg} text-ink` : ''
+            className={`flex min-h-18 flex-col items-center justify-center gap-2 border-2 transition-[background-color,translate] ${ROUTE_STYLES[route].border} ${
+              chosen === route ? `${ROUTE_STYLES[route].bg} -translate-y-1 text-sea` : 'bg-sea/70'
             }`}
           >
-            <span aria-hidden className={`lamp text-2xl ${chosen === route ? 'text-ink' : ROUTE_STYLES[route].text}`} />
-            <span className="font-display text-3xl font-extrabold">{route}</span>
+            <span aria-hidden className={`lamp text-xl ${chosen === route ? 'text-sea' : ROUTE_STYLES[route].text}`} />
+            <span className="font-display text-3xl font-black">{route}</span>
           </button>
         ))}
       </div>
-      <p role="status" className="text-haze">
+      <SeaChart selected={chosen} onPick={closed ? undefined : vote} />
+      <p role="status" className="flex items-start gap-2 text-haze">
+        {chosen && <Lock aria-hidden size={18} className="mt-0.5 flex-none" />}
         {chosen
           ? `Your vote is sealed: ${chosen}. You can change it until voting closes.`
           : 'Nobody sees your vote. Three votes are needed for the round to count.'}

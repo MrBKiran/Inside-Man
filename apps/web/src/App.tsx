@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Link, Route, Routes } from 'react-router';
 import { Message } from './components/ui.js';
 import { unlockSound } from './lib/sound.js';
+import { Backdrop } from './scene/Backdrop.js';
 import { Home } from './screens/Home.js';
 import { Join } from './screens/Join.js';
 import { Room } from './screens/Room.js';
@@ -24,7 +25,7 @@ function Preferences() {
         <span className="sr-only">Sound and text settings</span>
       </button>
       {open && (
-        <div id="preferences" className="absolute right-0 z-10 mt-2 w-56 space-y-4 border border-rail bg-deck p-4">
+        <div id="preferences" className="absolute right-0 z-10 mt-2 w-56 space-y-4 border border-rail bg-deck p-4 shadow-2xl">
           <label className="flex items-center gap-3">
             <input type="checkbox" checked={sound} onChange={(event) => setSound(event.target.checked)} />
             Sound
@@ -58,8 +59,9 @@ export function App() {
 
   return (
     <>
+      <Backdrop />
       <header className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
-        <Link to="/" className="font-display text-2xl font-extrabold">
+        <Link to="/" className="font-display text-2xl font-black tracking-wide">
           Inside Man
         </Link>
         <Preferences />

@@ -3,6 +3,7 @@ import { Copy } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { createInvitation, invitationLink, leaveRoom } from '../api/http.js';
+import { CrewRow } from '../components/CrewRow.js';
 import { Problem } from '../components/ui.js';
 import { forgetSeat } from '../lib/session.js';
 import type { Send } from '../state/room.js';
@@ -54,44 +55,18 @@ export function Lobby({ view, seat, send, offline }: Props) {
   }
 
   return (
-    <div className="mx-auto max-w-xl space-y-8 px-4 pb-16">
+    <div className="mx-auto max-w-xl space-y-6 px-4 pt-6 pb-16 [text-shadow:0_2px_16px_rgb(0_0_0/0.8)]">
       <div>
-        <h1 className="text-5xl">Waiting to sail</h1>
+        <h1 className="announce text-6xl">Waiting to sail</h1>
         <p className="mt-2 text-haze">
           {view.untimed ? 'No time limits in this room. ' : ''}
           Five players must be seated and ready.
         </p>
       </div>
 
-      <ol aria-label="Seats" className="divide-y divide-rail border-y border-rail">
-        {SEAT_NUMBERS.map((number) => {
-          const player = view.players.find((candidate) => candidate.seat === number);
-          return (
-            <li key={number} className="flex items-center gap-4 py-3">
-              <span className="w-5 font-display text-2xl text-haze">{number}</span>
-              {player ? (
-                <>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-bold">
-                      {player.name}
-                      {number === view.seat && <span className="font-normal text-haze"> (you)</span>}
-                    </span>
-                    <span className="block text-sm text-haze">
-                      {player.host ? 'Host. ' : ''}
-                      {view.connected.includes(number) ? 'Connected' : 'Not connected'}
-                    </span>
-                  </span>
-                  <span className={player.ready ? 'text-cedar' : 'text-haze'}>
-                    {player.ready ? 'Ready' : 'Not ready'}
-                  </span>
-                </>
-              ) : (
-                <span className="text-haze">Empty seat</span>
-              )}
-            </li>
-          );
-        })}
-      </ol>
+      <div className="glass px-2 py-5">
+        <CrewRow view={view} />
+      </div>
 
       {me?.host && !full && (
         <div className="space-y-3">
