@@ -2,6 +2,7 @@ import type { LiveRoomView, SeatCredentials } from '@inside-man/contracts';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useStore } from 'zustand';
+import { Loader } from '../components/Loader.js';
 import { Message } from '../components/ui.js';
 import { findSeat } from '../lib/session.js';
 import { connectRoom, type RoomConnection } from '../state/room.js';
@@ -75,6 +76,7 @@ function Seated({ seat, connection }: { seat: SeatCredentials; connection: RoomC
   if (!view) {
     return (
       <Message title="Boarding…">
+        <Loader />
         <p role="status">
           {link === 'reconnecting' ? 'The server is not answering. Still trying.' : 'Connecting to your room.'}
         </p>

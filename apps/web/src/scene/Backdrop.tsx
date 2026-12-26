@@ -98,7 +98,9 @@ export function Backdrop() {
       now.storm = ease(now.storm, look.storm);
       now.dawn = ease(now.dawn, look.dawn);
       now.dark = ease(now.dark, look.dark);
-      now.horizon = ease(now.horizon, horizon.current);
+      // Reading down the start page tips the view down onto the water.
+      const dive = atHome.current ? Math.min(1, window.scrollY / window.innerHeight) * 0.34 : 0;
+      now.horizon = ease(now.horizon, horizon.current + dive);
       now.tint = now.tint.map((value, i) => ease(value, look.tint[i]!)) as Look['tint'];
       now.flare = now.flare.map((value, i) => {
         const chosen = routeIndex(route);

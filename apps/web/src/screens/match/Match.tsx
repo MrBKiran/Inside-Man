@@ -1,6 +1,7 @@
 import type { LiveRoomView, MatchView } from '@inside-man/contracts';
 import { useEffect, useState } from 'react';
 import { CrewRow } from '../../components/CrewRow.js';
+import { SealedCoin } from '../../components/SealedCoin.js';
 import { SeaChart } from '../../components/SeaChart.js';
 import { Problem } from '../../components/ui.js';
 import type { Send } from '../../state/room.js';
@@ -42,6 +43,7 @@ export function Match({ view, match, offset, send, offline }: Props) {
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 px-4 pb-16">
+      <span key={match.phaseId} aria-hidden className="sweep" />
       <PhaseBar
         match={match}
         offset={offset}
@@ -77,6 +79,7 @@ export function Match({ view, match, offset, send, offline }: Props) {
           )}
           {match.phase === 'handoff' && (
             <section aria-label="Handoff" className="rise py-6 text-center">
+              <SealedCoin className="mb-6" />
               <h2 className="announce text-6xl text-flare sm:text-7xl">The insider has changed</h2>
               <p className="mx-auto mt-4 max-w-md text-lg">
                 Everyone, open your orders again, in private. One of you has just become the insider and the

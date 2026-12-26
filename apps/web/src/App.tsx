@@ -1,6 +1,7 @@
 import { Settings } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, Route, Routes, useLocation } from 'react-router';
+import { Mark } from './components/Mark.js';
 import { Message } from './components/ui.js';
 import { unlockSound } from './lib/sound.js';
 import { Backdrop } from './scene/Backdrop.js';
@@ -64,7 +65,11 @@ export function App() {
     <>
       <Backdrop />
       <header className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
-        <Link to="/" className={`font-display text-2xl font-black tracking-wide ${home ? 'invisible' : ''}`}>
+        <Link
+          to="/"
+          className={`flex items-center gap-2 font-display text-2xl font-black tracking-wide ${home ? 'invisible' : ''}`}
+        >
+          <Mark size={30} />
           Inside Man
         </Link>
         <Preferences />
