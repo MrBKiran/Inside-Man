@@ -47,7 +47,7 @@ export function Ballot({ match, send, disabled }: Props) {
   return (
     <section aria-label="Your vote" className="glass space-y-3 p-4">
       <h2 className="text-4xl">Which route?</h2>
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-3 gap-2 [perspective:600px]">
         {ROUTES.map((route) => (
           <button
             key={route}
@@ -55,8 +55,10 @@ export function Ballot({ match, send, disabled }: Props) {
             aria-pressed={chosen === route}
             disabled={closed}
             onClick={() => vote(route)}
-            className={`flex min-h-18 flex-col items-center justify-center gap-2 border-2 transition-[background-color,translate] ${ROUTE_STYLES[route].border} ${
-              chosen === route ? `${ROUTE_STYLES[route].bg} -translate-y-1 text-sea` : 'bg-sea/70'
+            className={`flex min-h-20 flex-col items-center justify-center gap-2 border-2 transition-[background-color,translate,transform,box-shadow] active:[transform:rotateX(18deg)] ${ROUTE_STYLES[route].border} ${
+              chosen === route
+                ? `${ROUTE_STYLES[route].bg} -translate-y-1 text-sea shadow-[0_8px_0_rgb(0_0_0/0.55)]`
+                : 'bg-sea/70 shadow-[0_4px_0_rgb(0_0_0/0.55)]'
             }`}
           >
             <span aria-hidden className={`lamp text-xl ${chosen === route ? 'text-sea' : ROUTE_STYLES[route].text}`} />
@@ -66,7 +68,11 @@ export function Ballot({ match, send, disabled }: Props) {
       </div>
       <SeaChart selected={chosen} onPick={closed ? undefined : vote} />
       <p role="status" className="flex items-start gap-2 text-haze">
-        {chosen && <Lock aria-hidden size={18} className="mt-0.5 flex-none" />}
+        {chosen && (
+          <span key={chosen} aria-hidden className="wax stamp-in grid size-9 flex-none place-items-center rounded-full bg-stamp text-paper">
+            <Lock size={16} />
+          </span>
+        )}
         {chosen
           ? `Your vote is sealed: ${chosen}. You can change it until voting closes.`
           : 'Nobody sees your vote. Three votes are needed for the round to count.'}

@@ -1,7 +1,7 @@
 import type { Allegiance, EvidenceCard, Job } from '@inside-man/contracts';
 import { Eye, Fingerprint } from 'lucide-react';
 import { useState } from 'react';
-import { JOB_ICONS } from '../../components/CrewRow.js';
+import { Emblem } from '../../components/Emblems.js';
 import { RouteName } from '../../components/ui.js';
 import { ALLEGIANCE_TEXT, JOB_DUTIES, JOB_NAMES } from '../../lib/text.js';
 
@@ -92,10 +92,9 @@ export function SealedOrders({ job, allegiance, card }: Props) {
   const [pinned, setPinned] = useState(false);
   const open = held || pinned;
   const release = () => setHeld(false);
-  const Icon = JOB_ICONS[job];
 
   return (
-    <section aria-label="Your orders" className="drop-shadow-[0_18px_30px_rgba(0,0,0,0.55)]">
+    <section aria-label="Your orders" className="deal drop-shadow-[0_18px_30px_rgba(0,0,0,0.55)]">
       {/* the folder's tab */}
       <div aria-hidden className="paper ml-4 h-4 w-28 [clip-path:polygon(8%_0,92%_0,100%_100%,0_100%)]" />
       <div className="paper">
@@ -114,7 +113,7 @@ export function SealedOrders({ job, allegiance, card }: Props) {
           >
             {/* a wax seal that breaks while the file is open */}
             <span
-              className={`grid size-16 flex-none place-items-center rounded-full bg-stamp text-paper shadow-[inset_0_0_0_4px_rgb(0_0_0/0.18),0_3px_6px_rgb(0_0_0/0.35)] transition-transform ${
+              className={`wax grid size-16 flex-none place-items-center rounded-full bg-stamp text-paper shadow-[inset_0_0_0_4px_rgb(0_0_0/0.18),0_3px_6px_rgb(0_0_0/0.35)] transition-transform ${
                 open ? 'scale-90' : ''
               }`}
             >
@@ -137,7 +136,7 @@ export function SealedOrders({ job, allegiance, card }: Props) {
             <p className="stamp">{ALLEGIANCE_TEXT[allegiance].title}</p>
             <p className="mt-3">{ALLEGIANCE_TEXT[allegiance].detail}</p>
             <h2 className="mt-5 flex items-center gap-2 text-3xl">
-              <Icon aria-hidden size={26} />
+              <Emblem job={job} size={34} />
               {JOB_NAMES[job]}
             </h2>
             <p className="mb-3">{card ? JOB_DUTIES[job] : 'Your next evidence arrives with the next briefing.'}</p>

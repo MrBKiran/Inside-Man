@@ -1,5 +1,6 @@
 import { ROUTES, type DebriefView, type LiveRoomView, type Seat } from '@inside-man/contracts';
 import { useEffect, type ReactNode } from 'react';
+import { Mark } from '../../components/Mark.js';
 import { SeaChart } from '../../components/SeaChart.js';
 import { RouteName } from '../../components/ui.js';
 import { JOB_NAMES, REJECTIONS } from '../../lib/text.js';
@@ -43,12 +44,17 @@ export function Debrief({ view, debrief, children }: Props) {
         <h2 className="mb-4 text-4xl">Who was the insider</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           {halves.map((half, index) => (
-            <div key={half.rounds} className="paper unfold p-5" style={{ animationDelay: `${0.6 + index * 0.7}s` }}>
-              <p className="font-typed">{half.rounds}</p>
-              <p className="font-display text-5xl font-black">{name(half.seat)}</p>
-              <p className="stamp mt-2" style={{ animationDelay: `${1 + index * 0.7}s` }}>
-                Insider
-              </p>
+            <div key={half.rounds} className="flip" style={{ animationDelay: `${0.8 + index * 1.1}s` }}>
+              <div className="flip-front paper p-5">
+                <p className="font-typed">{half.rounds}</p>
+                <p className="font-display text-5xl font-black">{name(half.seat)}</p>
+                <p className="stamp mt-2" style={{ animationDelay: `${1.7 + index * 1.1}s` }}>
+                  Insider
+                </p>
+              </div>
+              <div aria-hidden className="flip-back wax">
+                <Mark size={72} />
+              </div>
             </div>
           ))}
         </div>

@@ -1,16 +1,8 @@
 /** The five players around the table, as tokens. */
 import type { LiveRoomView, Seat } from '@inside-man/contracts';
-import { Anchor, BatteryCharging, Check, Compass, RadioTower, ScanEye, type LucideIcon } from 'lucide-react';
-import type { Job } from '@inside-man/contracts';
+import { Check } from 'lucide-react';
 import { JOB_NAMES, JOB_SHORT } from '../lib/text.js';
-
-export const JOB_ICONS: Record<Job, LucideIcon> = {
-  communications: RadioTower,
-  intelligence: ScanEye,
-  systems: BatteryCharging,
-  navigation: Compass,
-  commander: Anchor,
-};
+import { Emblem } from './Emblems.js';
 
 const SEAT_NUMBERS: readonly Seat[] = [1, 2, 3, 4, 5];
 
@@ -29,7 +21,6 @@ export function CrewRow({ view }: { view: LiveRoomView }) {
             </li>
           );
         }
-        const Icon = player.job ? JOB_ICONS[player.job] : null;
         const online = view.connected.includes(seat);
         const ready = view.match ? view.match.doneSeats.includes(seat) : player.ready;
         const you = seat === view.seat;
@@ -40,8 +31,8 @@ export function CrewRow({ view }: { view: LiveRoomView }) {
                 !online ? 'border-flare' : ready ? 'border-cedar shadow-[0_0_18px_-2px_var(--color-cedar)]' : 'border-rail'
               } ${online ? '' : 'opacity-60'}`}
             >
-              {Icon ? (
-                <Icon aria-hidden size={26} />
+              {player.job ? (
+                <Emblem job={player.job} size={30} />
               ) : (
                 <span aria-hidden className="font-display text-2xl font-extrabold">
                   {[...player.name][0]!.toUpperCase()}

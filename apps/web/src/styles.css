@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import './screens/howto/howto.css';
 
 /*
  * Night crossing. The sea (scene/) is the background of everything; panels are dark glass over it,
@@ -89,18 +90,29 @@ body {
     letter-spacing: 0.01em;
     /* A notched corner, like a ticket stub. */
     clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px));
+    /* A glint that crosses the button when a mouse reaches it. */
+    --glint: rgb(255 255 255 / 0.95);
+    background-image: linear-gradient(105deg, transparent 38%, var(--glint) 50%, transparent 62%);
+    background-repeat: no-repeat;
+    background-size: 40% 100%;
+    background-position: -80% 0;
     transition:
       translate 120ms,
       box-shadow 200ms;
   }
   .button:not(:disabled):hover {
     translate: 0 -2px;
+    background-position: 180% 0;
+    transition:
+      translate 120ms,
+      background-position 700ms ease-out;
   }
   .button:disabled {
     opacity: 0.4;
   }
   .button-quiet {
-    background: rgb(6 18 28 / 0.6);
+    --glint: rgb(255 255 255 / 0.14);
+    background-color: rgb(6 18 28 / 0.6);
     border-color: var(--color-rail);
     color: var(--color-fog);
     clip-path: none;
@@ -119,7 +131,11 @@ body {
     border-bottom-color: var(--color-fog);
   }
   .glass {
-    background: rgb(7 22 34 / 0.78);
+    background-color: rgb(7 22 34 / 0.78);
+    /* Sailcloth weave. */
+    background-image:
+      repeating-linear-gradient(45deg, transparent 0 3px, rgb(159 184 194 / 0.035) 3px 4px),
+      repeating-linear-gradient(-45deg, transparent 0 3px, rgb(0 0 0 / 0.12) 3px 4px);
     border: 1px solid rgb(159 184 194 / 0.16);
     backdrop-filter: blur(10px);
     box-shadow: 0 24px 60px -30px rgb(0 0 0 / 0.8);
@@ -164,8 +180,17 @@ body {
   .paper {
     color: var(--color-ink);
     background-color: var(--color-paper);
-    /* Paper grain, drawn by the browser so nothing is downloaded. */
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence baseFrequency='.85' numOctaves='3'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .27 0 0 0 0 .14 0 0 0 .22 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23g)'/%3E%3C/svg%3E");
+    /* A centre fold, browned edges and paper grain, drawn by the browser so nothing is downloaded. */
+    background-image:
+      linear-gradient(90deg, transparent 49.3%, rgb(90 60 20 / 0.13) 50%, rgb(255 250 230 / 0.3) 50.4%, transparent 51.2%),
+      radial-gradient(ellipse at center, transparent 55%, rgb(110 75 25 / 0.3)),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence baseFrequency='.85' numOctaves='3'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .27 0 0 0 0 .14 0 0 0 .22 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23g)'/%3E%3C/svg%3E");
+  }
+  /* Poured wax: a lit shoulder and a pressed ring. */
+  .wax {
+    background-image:
+      radial-gradient(circle at 32% 26%, rgb(255 255 255 / 0.3), transparent 42%),
+      radial-gradient(circle, transparent 52%, rgb(0 0 0 / 0.28) 57%, rgb(255 255 255 / 0.1) 62%, transparent 66%);
   }
   .paper :focus-visible {
     outline-color: var(--color-ink);
@@ -208,6 +233,9 @@ body {
     transform: perspective(700px) rotateX(-22deg);
   }
 }
+.stamp-in {
+  animation: stamp 260ms cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
 @keyframes stamp {
   from {
     opacity: 0;
@@ -230,6 +258,133 @@ body {
   50% {
     opacity: 0.45;
   }
+}
+
+/* Orders are dealt onto the table at the start of each phase. */
+.deal {
+  animation: deal 650ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes deal {
+  from {
+    opacity: 0;
+    transform: perspective(900px) translateY(-2.5rem) rotateX(35deg) rotate(-5deg);
+  }
+}
+/* The lighthouse passes over the screen when the phase changes. */
+.sweep {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  animation: sweep-fade 1.3s ease-in-out;
+}
+.sweep::before {
+  content: '';
+  position: absolute;
+  inset-block: -10%;
+  left: -60%;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgb(214 235 226 / 0.2), transparent);
+  transform: skewX(-14deg);
+  animation: sweep 1.3s ease-in-out forwards;
+}
+@keyframes sweep-fade {
+  10%,
+  90% {
+    opacity: 1;
+  }
+}
+@keyframes sweep {
+  to {
+    left: 130%;
+  }
+}
+/* A face-down card that turns over to give up a name. */
+.flip {
+  position: relative;
+  transform-style: preserve-3d;
+  animation: flip 900ms cubic-bezier(0.3, 0.7, 0.2, 1) both;
+}
+.flip-front {
+  height: 100%;
+  backface-visibility: hidden;
+}
+.flip-back {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border: 3px double var(--color-paper);
+  background: var(--color-stamp);
+  color: var(--color-paper);
+  backface-visibility: hidden;
+  transform: rotateY(180deg);
+}
+@keyframes flip {
+  from {
+    transform: perspective(900px) rotateY(180deg);
+  }
+  to {
+    transform: perspective(900px) rotateY(0deg);
+  }
+}
+/* A seal turning in space. */
+.coin-space {
+  width: 11rem;
+  height: 11rem;
+  margin-inline: auto;
+  perspective: 800px;
+}
+.coin {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  animation: coin 7s linear infinite;
+}
+.coin-face {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  backface-visibility: hidden;
+  box-shadow:
+    inset 0 0 0 0.6rem rgb(0 0 0 / 0.18),
+    inset 0 0 0 0.85rem rgb(255 255 255 / 0.12);
+}
+.coin-back {
+  transform: rotateY(180deg);
+}
+@keyframes coin {
+  to {
+    transform: rotateY(360deg);
+  }
+}
+/* The loader: ferry, swell and lamps. */
+.bob {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: bob 1.8s ease-in-out infinite;
+}
+@keyframes bob {
+  50% {
+    translate: 0 -3px;
+    rotate: -4deg;
+  }
+}
+.swell {
+  animation: swell 1.4s linear infinite;
+}
+@keyframes swell {
+  to {
+    translate: 24px 0;
+  }
+}
+.lamp-turn {
+  animation: pulse 0.9s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

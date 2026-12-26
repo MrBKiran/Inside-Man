@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { createInvitation, invitationLink, leaveRoom } from '../api/http.js';
 import { CrewRow } from '../components/CrewRow.js';
+import { Mark } from '../components/Mark.js';
 import { Problem } from '../components/ui.js';
 import { forgetSeat } from '../lib/session.js';
 import type { Send } from '../state/room.js';
@@ -56,12 +57,16 @@ export function Lobby({ view, seat, send, offline }: Props) {
 
   return (
     <div className="mx-auto max-w-xl space-y-6 px-4 pt-6 pb-16 [text-shadow:0_2px_16px_rgb(0_0_0/0.8)]">
-      <div>
-        <h1 className="announce text-6xl">Waiting to sail</h1>
-        <p className="mt-2 text-haze">
-          {view.untimed ? 'No time limits in this room. ' : ''}
-          Five players must be seated and ready.
-        </p>
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <h1 className="announce text-6xl">Waiting to sail</h1>
+          <p className="mt-2 text-haze">
+            {view.untimed ? 'No time limits in this room. ' : ''}
+            Five players must be seated and ready.
+          </p>
+        </div>
+        {/* fills in as the crew gets ready */}
+        <Mark size={84} lit={readyCount} />
       </div>
 
       <div className="glass px-2 py-5">

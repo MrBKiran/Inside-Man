@@ -2,6 +2,7 @@
 
 ## 0.1.0 (unreleased)
 
+- Visuals: a "How it works" section on the start page with a 3D chart table and turnable job files, a logo, original job emblems, paper, sailcloth and wax textures, and new animations in the lobby, briefing, vote, handoff and debrief.
 - Production release: one Docker image for server and client, PostgreSQL and HTTPS with Caddy, plus backup, restore and room deletion commands (`docs/DEPLOYMENT.md`).
 - Content security policy and other security headers.
 - Rooms and all their records are deleted once nobody can sign back in.
