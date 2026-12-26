@@ -1,0 +1,22 @@
+# Local development database only. Production settings come in Phase 6.
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: inside_man
+      # A development password for a port that only this computer can reach.
+      POSTGRES_PASSWORD: inside_man_dev
+      POSTGRES_DB: inside_man
+    ports:
+      # 5433 avoids clashing with a PostgreSQL already installed on this computer.
+      - '127.0.0.1:5433:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', 'inside_man', '-d', 'inside_man']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  pgdata:
