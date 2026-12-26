@@ -1,17 +1,16 @@
 # TODO
 
-## Next: Phase 2, backend and database
-- [ ] `apps/server` with Fastify, config validation and structured logging that excludes secrets
-- [ ] PostgreSQL via Docker Compose; SQL migrations for room, seat, assignment, round_state, ballot, round_result, personal_score, command receipts
-- [ ] Persist and restore `MatchState`; one transaction per phase change
-- [ ] Idempotent commands (command ID and payload hash)
-- [ ] Fake-clock tests: two concurrent closes give one result and five score rows; restart keeps assignments
+## Next: Phase 3, multiplayer
+- [ ] Socket.IO with session authentication; drop sockets when a session is replaced
+- [ ] Phase timers (briefing, discussion, ballot, result, handoff) that call `closeRound` and `openNextRound`; recover them after a restart
+- [ ] Ballots only during the ballot window; decide who closes an untimed round
+- [ ] Per-seat evidence cards, public reports and debrief views; payload leak tests
+- [ ] `room.pause` and `room.resume`
 
 ## Later
-- [ ] Phase 3: invitations, sessions, Socket.IO, per-seat views, server timers, payload leak tests
 - [ ] Phase 4: web client, private evidence cards, public reports, debrief, untimed mode
-- [ ] Phase 5: reconnect grace, pause and resume, host migration, restart recovery, rematch
-- [ ] Phase 6: five-browser Playwright run, Docker, hosting, retention, pilot matches
+- [ ] Phase 5: reconnect grace, host migration, restart recovery, rematch, seat recovery on a new device
+- [ ] Phase 6: five-browser Playwright run, app container, hosting, content security policy, retention and deletion, pilot matches
 
 ## Content still to write (before Phase 4)
 - [ ] Radio message timestamps (Communications card) and mission objective text (Commander card)

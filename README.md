@@ -2,44 +2,57 @@
 
 A five-player psychological strategy game. The team picks a rescue route from split evidence while one secret insider gains by misleading them. The insider changes after round two.
 
-**Status:** Phase 1 only. The rules engine and its tests exist. There is no server, database or user interface yet, so the game cannot be played. See [Project_State.md](Project_State.md).
+**Status:** Phases 1 and 2. The rules engine, the server's lobby API and PostgreSQL persistence exist. There is no user interface, live updates or game timer yet, so the game cannot be played. See [Project_State.md](Project_State.md).
 
 ## Requirements
 
 - Node.js 24 LTS (22.12 or newer works)
 - Git
+- Docker Desktop, for the local database (any PostgreSQL 16 or newer also works)
 - VS Code (recommended)
 
-No GPU, database, Docker or paid service is needed for this phase.
+No GPU or paid service is needed.
 
-## Set up and test (Windows PowerShell)
+## Set up and run (Windows PowerShell)
 
 ```powershell
-winget install OpenJS.NodeJS.LTS   # skip if `node -v` already shows 22.12 or newer
+winget install OpenJS.NodeJS.LTS      # skip if `node -v` already shows 22.12 or newer
+winget install Docker.DockerDesktop   # skip if Docker is installed; start it once before continuing
 git clone https://github.com/MrBKiran/Inside-Man.git
 cd Inside-Man
 npm ci
-npm run check                      # typecheck, tests, build
+Copy-Item .env.example .env
+npm run db:up                         # PostgreSQL on localhost:5433
+npm run check                         # build, typecheck, all tests
+npm run db:migrate
+npm start                             # http://localhost:3000/health
 ```
 
 If PowerShell refuses to run `npm`, allow local scripts once: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
+
+Without `TEST_DATABASE_URL` (in `.env` or the shell) the database tests are reported as skipped.
 
 | Command | What it does |
 | --- | --- |
 | `npm test` | Run all tests once |
 | `npm run test:watch` | Re-run tests on change |
-| `npm run typecheck` | Strict TypeScript check |
-| `npm run build` | Compile the engine to `packages/engine/dist` |
+| `npm run test:db` | Server tests only |
+| `npm run typecheck` | Strict TypeScript check (build first) |
+| `npm run build` | Compile every package |
+| `npm run db:up` | Start the local database |
+| `npm run db:migrate` | Apply new migrations |
+| `npm start` | Run the built server |
+
+`docker compose down` stops the database and keeps its data. Adding `-v` deletes the data.
 
 ## Layout
 
 ```
-packages/engine/src/domain     types and errors
-packages/engine/src/missions   Night Ferry data, variants, validation
-packages/engine/src/rules      solver, roles, ballots, scoring, match flow
-packages/engine/test           Vitest suites
+packages/engine      server-only game rules, mission data and solver
+packages/contracts   client-safe request schemas and view types
+apps/server          services, HTTP API, PostgreSQL access and migrations
 ```
 
-See [ARCHITECTURE.md](ARCHITECTURE.md). [docs/MISSIONS.md](docs/MISSIONS.md) contains the answers (spoilers).
+See [ARCHITECTURE.md](ARCHITECTURE.md) and [API.md](API.md). [docs/MISSIONS.md](docs/MISSIONS.md) contains the answers (spoilers).
 
 `packages/engine` holds the answer keys and secret assignments. It is server-only and must never be imported by browser code.

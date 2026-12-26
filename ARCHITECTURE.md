@@ -7,8 +7,8 @@ One authoritative Node.js service decides everything. Browsers receive an explic
 | Path | Contents | Added in |
 | --- | --- | --- |
 | `packages/engine` | Pure rules. No React, HTTP, Socket.IO, database, clock or ambient randomness. Server-only. | Phase 1 (done) |
-| `packages/contracts` | Client-safe types and Zod schemas | Phase 2-3 |
-| `apps/server` | Fastify, Socket.IO, PostgreSQL, sessions, timers, view builders | Phase 2-3 |
+| `packages/contracts` | Client-safe types and Zod schemas | Phase 2 (started) |
+| `apps/server` | Fastify, PostgreSQL, sessions, view builders; Socket.IO and timers in Phase 3 | Phase 2 (done) |
 | `apps/web` | React and Vite client. May import `contracts`, never `engine`. | Phase 4 |
 
 ## Engine
@@ -25,18 +25,33 @@ startMatch -> round-open --closeRound--> round-open | handoff | completed
 ```
 
 - `ballots.ts` handles sealed ballots: revisions, phase and deadline checks. `closeRound` takes only the final route per seat.
-- Randomness is injected (`RandomSource`); the server will use `crypto.randomInt`. Time is passed in as `now`.
+- Randomness is injected (`RandomSource`); the server uses `crypto.randomInt`. Time is passed in as `now`.
 - Player mistakes return a result with a reason. Broken rules (bad deck, double close) throw `EngineError`.
 
-## What later layers must add
+## Server
 
-- Authentication, seat sessions and superseded-session rejection.
-- Command receipts so retries are safe, and one transaction per phase change.
-- Database constraints for one ballot per round, attempt and seat, and one result per round.
-- Persist `performHandoff`'s result before sending any briefing. Never redraw on restart.
-- Require five occupied seats at each briefing.
-- Per-seat projections built from an allowlist. `MatchState` is never serialized to a client.
+```
+http/routes.ts  ->  services/*  ->  engine (rules)  +  matchStore.ts  ->  PostgreSQL
+```
+
+- Transport code only parses and replies. Socket.IO will call the same services.
+- Every write runs in one transaction that first locks the room row, so changes to a room are serial across processes. Database constraints back this up: one ballot per round attempt and seat, one result per round, one score row per seat per result, one live session per seat, one live match per room.
+- No game state is held in memory. `loadMatch` rebuilds the engine's `MatchState` from rows, so a restart changes nothing.
+- Player commands are saved as receipts keyed by session and command ID. A retry gets the stored response; the same ID with another payload is refused.
+- `closeRound` and `openNextRound` are server-only commands, each safe to repeat. Nothing calls them outside tests until Phase 3 adds timers.
+- Resolving round two draws and stores the second insider in the same transaction.
+- `views.ts` builds each seat's view field by field. A test fixes the exact list of fields.
+- Tokens are random 256-bit values; only SHA-256 hashes are stored. Sessions are bearer tokens rather than cookies, so there is no cross-site request forgery surface; the web client must therefore guard against script injection (content security policy, Phase 6).
+
+## What later phases must add
+
+- Socket.IO with authentication, per-seat evidence cards, public reports and the debrief, with socket payload tests.
+- Server timers for briefing, discussion, ballot, result and handoff. Until then one deadline covers a whole round, and ballots are accepted from the moment it opens.
+- Require five connected seats at each briefing, pause and resume, reconnect grace, host migration during a match, rematch.
+- Deletion of expired secret records.
 
 ## Toolchain
 
-TypeScript 7.1 (strict), Vitest 5, npm workspaces, Node 24 LTS in CI on Ubuntu and Windows.
+TypeScript 7.1 (strict), Vitest 5, npm workspaces, Node 24 LTS in CI on Ubuntu and Windows. A separate CI job runs the database tests on PostgreSQL 18.
+
+Migrations are plain SQL files in `apps/server/migrations`, applied by a small runner that refuses a file edited after it was applied.
