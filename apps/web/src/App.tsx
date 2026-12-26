@@ -5,6 +5,7 @@ import { Message } from './components/ui.js';
 import { unlockSound } from './lib/sound.js';
 import { Home } from './screens/Home.js';
 import { Join } from './screens/Join.js';
+import { Rejoin } from './screens/Rejoin.js';
 import { Room } from './screens/Room.js';
 import { TEXT_SIZES, useSettings } from './state/settings.js';
 
@@ -68,6 +69,7 @@ export function App() {
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/join/:roomId" element={<Join />} />
+          <Route path="/rejoin/:roomId" element={<Rejoin />} />
           <Route path="/room/:roomId" element={<Room />} />
           <Route
             path="*"

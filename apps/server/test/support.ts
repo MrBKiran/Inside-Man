@@ -5,7 +5,7 @@ import { describe } from 'vitest';
 import { migrate } from '../src/db/migrator.js';
 import { createPool, inTransaction, type Db } from '../src/db/pool.js';
 import type { Deps } from '../src/services/deps.js';
-import { startMatch } from '../src/services/gameplay.js';
+import { castBallot, startMatch } from '../src/services/gameplay.js';
 import { createInvitation, createRoom, joinRoom, setReady } from '../src/services/lobby.js';
 import { loadMatch, type PhaseName, type StoredMatch } from '../src/services/matchStore.js';
 import { advancePhase } from '../src/services/phases.js';
@@ -162,4 +162,21 @@ export async function reach(deps: Deps, clock: Clock, roomId: string, target: Ph
     await expire(deps, clock, roomId);
   }
   throw new Error(`never reached ${target}`);
+}
+
+/** Every seat votes for the right route in all four rounds, and the match runs to its debrief. */
+export async function playToEnd(deps: Deps, clock: Clock, table: Table): Promise<void> {
+  for (let round = 1; round <= 4; round += 1) {
+    const { variant, phase } = await reach(deps, clock, table.roomId, 'ballot');
+    for (const player of table.players) {
+      await castBallot(deps, table.roomId, player.sessionToken, {
+        phaseId: phase.id,
+        route: answer(variant, round),
+        expectedRevision: 0,
+        commandId: randomUUID(),
+      });
+    }
+    await expire(deps, clock, table.roomId);
+  }
+  await reach(deps, clock, table.roomId, 'ended');
 }

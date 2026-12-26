@@ -7,6 +7,7 @@ import {
   allegianceOf,
   buildCard,
   buildDebrief,
+  MIN_BALLOTS,
   ROUNDS_PER_HALF,
   type BallotBox,
   type MatchState,
@@ -31,7 +32,8 @@ interface Snapshot {
 
 async function loadSnapshot(tx: Tx, room: Room, now: Date): Promise<Snapshot> {
   const seats = await listSeats(tx, room.id);
-  const match = await loadMatch(tx, room.id);
+  // After a rematch the old match is history, not the room's current one.
+  const match = room.status === 'lobby' ? null : await loadMatch(tx, room.id);
   if (!match) return { room, now, seats, match: null };
 
   const reports = await tx.query<{ seat: Seat; report: ReportView['report']; at: Date; round: number }>(
@@ -56,7 +58,7 @@ async function loadSnapshot(tx: Tx, room: Room, now: Date): Promise<Snapshot> {
   };
 }
 
-function debriefView(state: MatchState): DebriefView {
+export function debriefView(state: MatchState): DebriefView {
   const debrief = buildDebrief(state);
   return {
     ranked: debrief.ranked,
@@ -83,7 +85,7 @@ function debriefView(state: MatchState): DebriefView {
   };
 }
 
-function matchView(match: NonNullable<Snapshot['match']>, seat: Seat): MatchView {
+function matchView(match: NonNullable<Snapshot['match']>, seat: Seat, present: number): MatchView {
   const { state, phase } = match;
   // During the result the engine has already moved on; players are still looking at the last round.
   const round = phase.name === 'result' ? state.results.at(-1)!.roundNumber : state.roundNumber;
@@ -114,6 +116,7 @@ function matchView(match: NonNullable<Snapshot['match']>, seat: Seat): MatchView
       .filter((report) => report.round === round)
       .map(({ seat: author, report, at }) => ({ seat: author, report, at })),
     doneSeats: match.doneSeats,
+    doneNeeded: Math.max(MIN_BALLOTS, present),
     debrief: phase.name === 'ended' ? debriefView(state) : null,
     you: {
       allegiance: allegianceOf(seat, insider),
@@ -137,7 +140,7 @@ function seatView({ room, now, seats, match }: Snapshot, seat: Seat): RoomView {
       host: player.seat === room.hostSeat,
       job: match?.state.jobs[player.seat] ?? null,
     })),
-    match: match ? matchView(match, seat) : null,
+    match: match ? matchView(match, seat, seats.filter((player) => !player.gone).length) : null,
   };
 }
 

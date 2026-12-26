@@ -6,9 +6,9 @@
 import {
   closeRound as resolveRound,
   finalRoutes,
+  MIN_BALLOTS,
   performHandoff,
   ROUNDS_PER_HALF,
-  SEATS,
   startReplay,
 } from '@inside-man/engine';
 import { inTransaction, type Tx } from '../db/pool.js';
@@ -24,6 +24,7 @@ import {
   setPhase,
   type StoredMatch,
 } from './matchStore.js';
+import { pausePhase } from './pause.js';
 import { lockRoom, requireHost, requireStatus, type Room } from './rooms.js';
 
 interface Step {
@@ -132,7 +133,10 @@ async function liveMatch({ tx, room }: CommandContext): Promise<StoredMatch> {
   return match;
 }
 
-/** Untimed rooms only: the phase ends when all five seats have said they are ready to move on. */
+/**
+ * Untimed rooms only: the phase ends when everyone who has not dropped out has said they are ready to
+ * move on. It takes at least three, the number a vote needs.
+ */
 export async function markDone(
   deps: Deps,
   roomId: string,
@@ -153,11 +157,14 @@ export async function markDone(
       'INSERT INTO phase_done (match_id, phase_id, seat) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
       [match.id, match.phase.id, session.seat],
     );
-    const { rows } = await tx.query<{ done: number }>(
-      'SELECT count(*)::int AS done FROM phase_done WHERE match_id = $1 AND phase_id = $2',
-      [match.id, match.phase.id],
+    const { rows } = await tx.query<{ done: number; waiting: number }>(
+      `SELECT count(d.seat)::int AS done, count(*) FILTER (WHERE d.seat IS NULL AND NOT s.gone)::int AS waiting
+       FROM seats s LEFT JOIN phase_done d ON d.match_id = $1 AND d.phase_id = $2 AND d.seat = s.seat
+       WHERE s.room_id = $3`,
+      [match.id, match.phase.id, room.id],
     );
-    if (rows[0]!.done === SEATS.length) await moveOn({ deps, tx, room, match, now });
+    const { done, waiting } = rows[0]!;
+    if (waiting === 0 && done >= MIN_BALLOTS) await moveOn({ deps, tx, room, match, now });
     return { done: true as const };
   });
 }
@@ -175,12 +182,7 @@ export async function pauseMatch(
     requireHost(room, session.seat);
     const match = await liveMatch(context);
     if (match.phase.pause) throw new AppError('wrong-state', 'The match is already paused');
-    const { endsAt } = match.phase;
-    const remaining = endsAt ? Math.max(0, endsAt.getTime() - now.getTime()) : null;
-    await tx.query(
-      `UPDATE matches SET phase_ends_at = NULL, pause_reason = 'host', pause_remaining_ms = $2 WHERE id = $1`,
-      [match.id, remaining],
-    );
+    await pausePhase(tx, match, 'host', now);
     return { paused: true as const };
   });
 }

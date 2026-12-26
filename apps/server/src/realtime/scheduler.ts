@@ -1,10 +1,11 @@
 /**
- * Ends timed phases. It reads what is due from the database each time, so no timer is lost on a
- * restart and a phase that ran out while the server was down moves on at start-up.
+ * Ends timed phases and reconnect graces. It reads what is due from the database each time, so no
+ * timer lives only in memory.
  */
 import type { FastifyBaseLogger } from 'fastify';
 import type { Deps } from '../services/deps.js';
 import { advanceDuePhases } from '../services/phases.js';
+import { expireGrace } from '../services/presence.js';
 
 export const TICK_MS = 250;
 
@@ -15,11 +16,15 @@ export function startScheduler(deps: Deps, log: FastifyBaseLogger, intervalMs = 
 
   const tick = async () => {
     try {
+      // Graces first: a match that must pause does so before its phase can end.
+      await expireGrace(deps, (error, roomId) => {
+        log.error({ reason: (error as Error).message, roomId }, 'could not act on a missing player');
+      });
       await advanceDuePhases(deps, (error, roomId) => {
         log.error({ reason: (error as Error).message, roomId }, 'could not advance the phase');
       });
     } catch (error) {
-      log.error({ reason: (error as Error).message }, 'could not read due phases');
+      log.error({ reason: (error as Error).message }, 'could not read what is due');
     }
     if (!stopped) schedule();
   };

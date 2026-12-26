@@ -12,11 +12,12 @@ import {
   type Seat,
   type VariantId,
 } from '@inside-man/engine';
+import type { PauseReason } from '@inside-man/contracts';
 import type { Tx } from '../db/pool.js';
 
 export type PhaseName = keyof typeof PHASE_SECONDS | 'ended';
 
-export type PauseReason = 'host' | 'quorum';
+export type { PauseReason };
 
 export interface CurrentPhase {
   readonly name: PhaseName;
@@ -82,6 +83,10 @@ export async function insertMatch(
       job,
     ]);
   }
+  await tx.query(
+    'INSERT INTO match_players (match_id, seat, name) SELECT $1, seat, name FROM seats WHERE room_id = $2',
+    [id, roomId],
+  );
   return id;
 }
 
@@ -105,8 +110,11 @@ async function loadResults(tx: Tx, matchId: string): Promise<RoundResult[]> {
   }));
 }
 
-/** Rebuilds the engine state exactly from the database. Nothing is kept in memory between commands. */
-export async function loadMatch(tx: Tx, roomId: string): Promise<StoredMatch | null> {
+/**
+ * Rebuilds the engine state exactly from the database. Nothing is kept in memory between commands.
+ * Without a match number this is the room's latest match.
+ */
+export async function loadMatch(tx: Tx, roomId: string, number?: number): Promise<StoredMatch | null> {
   const match = await tx.query<{
     id: string;
     variant: VariantId;
@@ -125,8 +133,8 @@ export async function loadMatch(tx: Tx, roomId: string): Promise<StoredMatch | n
             insider_first AS first, insider_second AS second,
             phase, phase_id AS "phaseId", phase_ends_at AS "phaseEndsAt",
             pause_reason AS "pauseReason", pause_remaining_ms AS "pauseRemainingMs"
-     FROM matches WHERE room_id = $1 ORDER BY number DESC LIMIT 1`,
-    [roomId],
+     FROM matches WHERE room_id = $1 AND number = coalesce($2, number) ORDER BY number DESC LIMIT 1`,
+    [roomId, number ?? null],
   );
   const row = match.rows[0];
   if (!row) return null;

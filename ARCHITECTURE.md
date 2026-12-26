@@ -53,6 +53,14 @@ realtime/scheduler.ts->
 - A push re-checks each session, which disconnects replaced, departed and expired sign-ins.
 - `RoomEvents` and the rate limits are in memory, so live play needs a single server process.
 
+## Dropouts and recovery
+
+- The gateway records on each seat when its last connection went away (`absent_since`). It reads the live sockets at the moment it writes, so a quick drop and return cannot be stored out of order.
+- The scheduler acts once when the 30-second grace ends: it pauses a running match and hands a missing host's role to the lowest connected seat. Jobs, allegiances, ballots and scores are not touched.
+- On start-up the server pauses timed matches and gives every seat a fresh grace. Like the event bus, this assumes one server process.
+- Only a seat's own holder can create its rejoin link. A host-issued link would let the host read another player's orders.
+- A rematch returns the room to the lobby. Finished matches stay in the database with the names of who played them.
+
 ## Web client
 
 ```
@@ -70,7 +78,6 @@ screens/*  ->  state/room.ts (one socket per seat)  ->  server
 
 ## What later phases must add
 
-- Reconnect grace with automatic pause, host migration during a match, rematch and seat recovery (Phase 5).
 - Deletion of expired secret records (Phase 6).
 
 ## Toolchain

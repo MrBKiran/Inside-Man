@@ -2,6 +2,12 @@
 
 ## 0.1.0 (unreleased)
 
+- Dropouts: after 30 seconds away the match pauses once, and a missing host is replaced by the lowest connected seat. Untimed rooms stop waiting for the missing player.
+- A restarted server pauses timed matches and gives the interrupted phase its full length back.
+- Rejoin links bring a player back to their own seat on another device.
+- Rematch with the same five seats on a deck they have not seen, with the room's past matches listed in the lobby.
+- A reload screen instead of a blank page if the client fails to draw.
+- Migration `003_recovery.sql`.
 - Web client: start page, invitation join, lobby, sealed private orders, public reports, sealed vote, result, handoff and debrief.
 - Sound cues with a mute control, three text sizes, reduced-motion support and keyboard access.
 - Component tests and a five-browser Playwright run, added to CI. Minimum Node.js is now 22.22.2.

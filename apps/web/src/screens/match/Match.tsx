@@ -6,6 +6,7 @@ import { useCommand } from '../useCommand.js';
 import { Ballot } from './Ballot.js';
 import { Crew } from './Crew.js';
 import { Outcome } from './Outcome.js';
+import { PauseNotice } from './PauseNotice.js';
 import { PhaseBar } from './PhaseBar.js';
 import { ReportBoard } from './ReportBoard.js';
 import { ReportForm } from './ReportForm.js';
@@ -40,13 +41,7 @@ export function Match({ view, match, offset, send, offline }: Props) {
         onPause={(pause) => run(pause ? 'room.pause' : 'room.resume', {})}
       />
 
-      {match.paused && (
-        <p role="status" className="border-4 border-fog p-4 text-lg font-bold">
-          {match.paused.reason === 'quorum'
-            ? 'Fewer than three votes came in. This round will be replayed when the host resumes.'
-            : 'The host paused the match.'}
-        </p>
-      )}
+      {match.paused && <PauseNotice view={view} match={match} />}
       <Problem>{problem}</Problem>
 
       <Voyage results={match.results} current={match.round} />
@@ -89,7 +84,7 @@ export function Match({ view, match, offset, send, offline }: Props) {
               onClick={() => run('phase.done', { phaseId: match.phaseId })}
             >
               {done ? 'Waiting for the others' : mustVote ? 'Vote to continue' : 'Ready to move on'} (
-              {match.doneSeats.length} of 5)
+              {match.doneSeats.length} of {match.doneNeeded})
             </button>
           )}
 

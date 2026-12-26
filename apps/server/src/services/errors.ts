@@ -2,6 +2,7 @@ export type AppErrorCode =
   | 'unauthorized'
   | 'forbidden'
   | 'invalid-invitation'
+  | 'invalid-recovery'
   | 'room-full'
   | 'name-taken'
   | 'wrong-state'

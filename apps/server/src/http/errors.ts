@@ -7,6 +7,7 @@ const STATUS: Record<AppErrorCode, number> = {
   unauthorized: 401,
   forbidden: 403,
   'invalid-invitation': 403,
+  'invalid-recovery': 403,
   'room-full': 409,
   'name-taken': 409,
   'wrong-state': 409,
