@@ -53,7 +53,7 @@ export async function runCommand<T extends object>(
   command: Command,
   work: (context: CommandContext) => Promise<T>,
 ): Promise<T> {
-  return asSeat(deps, roomId, token, async (context) => {
+  const result = await asSeat(deps, roomId, token, async (context) => {
     const { tx, session, now } = context;
     const hash = hashPayload(command);
     const { rows } = await tx.query<{ payload_hash: Buffer; response: T }>(
@@ -76,4 +76,6 @@ export async function runCommand<T extends object>(
     );
     return response;
   });
+  deps.events?.publish(roomId);
+  return result;
 }

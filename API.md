@@ -1,6 +1,6 @@
 # API
 
-JSON over HTTP. Request and response types live in `packages/contracts`. Live game events arrive with Socket.IO in Phase 3.
+JSON over HTTP for joining, and Socket.IO for live play. Request and response types live in `packages/contracts`.
 
 Authenticated calls send `Authorization: Bearer <sessionToken>`. A token belongs to one seat in one room, lasts 24 hours and is shown only once. The server stores its hash.
 
@@ -19,7 +19,39 @@ Authenticated calls send `Authorization: Bearer <sessionToken>`. A token belongs
 
 - An invitation works once and expires after 60 minutes. Retrying a join with the same invitation, name and `commandId` returns a new token for the same seat and revokes the earlier one.
 - Names are 1 to 24 characters and unique in the room, ignoring case.
-- `RoomView` contains the lobby, everyone's public job, and only the caller's own allegiance and ballot.
+- `RoomView` contains the lobby, everyone's public job, public results and reports, and only the caller's own allegiance, evidence card and ballot. The debrief appears once the match has ended.
+
+## Live connection
+
+Connect with `auth: { roomId, sessionToken }`. A refused connection raises `connect_error` with `data.code` (`unauthorized`, `rate-limited`). Browser origins must be listed in `ALLOWED_ORIGINS`.
+
+Every command needs an acknowledgement callback and gets `{ ok: true, data }` or `{ ok: false, error: { code, message } }`.
+
+| Client sends | Who and when | Body |
+| --- | --- | --- |
+| `room.ready` | seat, in lobby | `{ ready, commandId }` |
+| `match.start` | host, five ready seats | `{ commandId }` |
+| `report.submit` | seat, discussion | `{ phaseId, report, commandId }`, at most 12 per round |
+| `ballot.put` | seat, ballot | `{ phaseId, route, expectedRevision, commandId }` |
+| `phase.done` | seat, untimed rooms | `{ phaseId, commandId }` (vote first during the ballot) |
+| `room.pause`, `room.resume` | host, during a match | `{ commandId }` |
+
+`ballot.put` answers `{ accepted, revision }`, with a `reason` when refused.
+
+A `report` is one of `{kind:"radio",route,prefix}`, `{kind:"validity",prefix,valid}`, `{kind:"cost",route,value}`, `{kind:"time",route,value}`, `{kind:"budget",value}` or `{kind:"limit",value}`. The server does not check it against the evidence.
+
+| Server sends | When |
+| --- | --- |
+| `room.view` | On connect and after every change: the caller's `RoomView` plus `connected` seats |
+| `phase.changed` | A new phase, a pause or a resume |
+| `debrief.ready` | The match ended |
+| `session.ended` | The sign-in was replaced, left or expired; the server then disconnects |
+
+One sign-in may hold three connections. A connection may send 30 commands per 10 seconds, and one address may connect 60 times per minute.
+
+### Phases
+
+`briefing` 20s, `discussion` 120s, `ballot` 30s, `result` 15s, then the next round. A 30s `handoff` follows round two's result, and `ended` follows round four's. Untimed rooms have no deadlines. Fewer than three ballots pauses the room (`paused.reason: "quorum"`) before one replay.
 
 ## Errors
 
@@ -31,8 +63,8 @@ Authenticated calls send `Authorization: Bearer <sessionToken>`. A token belongs
 | 401 | `unauthorized` |
 | 403 | `forbidden`, `forbidden-origin`, `invalid-invitation` |
 | 404 | `not-found` |
-| 409 | `room-full`, `name-taken`, `wrong-state`, `not-ready`, `command-reused` |
-| 429 | `rate-limited`, `too-many-invitations` |
+| 409 | `room-full`, `name-taken`, `wrong-state`, `not-ready`, `command-reused`, `stale-phase` |
+| 429 | `rate-limited`, `too-many-invitations`, `too-many-reports` |
 | 500, 503 | `server-error`, `unavailable` |
 
 Limits per client address per minute: 10 room creations, 20 joins, 30 invitations, 300 requests overall.

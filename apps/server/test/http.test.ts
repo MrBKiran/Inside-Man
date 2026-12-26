@@ -86,16 +86,20 @@ describeDb('HTTP API', () => {
     for (const [index, response] of responses.entries()) {
       // The exact field list: anything new in the payload has to be added here on purpose.
       const view = views[index]!;
-      expect(Object.keys(view).sort()).toEqual(['match', 'players', 'roomId', 'seat', 'status', 'untimed']);
-      expect(Object.keys(view.match!).sort()).toEqual(
-        ['attempt', 'ballotDeadline', 'phaseId', 'round', 'status', 'you'],
+      expect(Object.keys(view).sort()).toEqual(
+        ['match', 'players', 'roomId', 'seat', 'serverTime', 'status', 'untimed'],
       );
-      expect(Object.keys(view.match!.you).sort()).toEqual(['allegiance', 'ballot']);
+      expect(Object.keys(view.match!).sort()).toEqual(
+        ['attempt', 'debrief', 'doneSeats', 'endsAt', 'paused', 'phase', 'phaseId', 'reports', 'results', 'round', 'status', 'you'],
+      );
+      expect(Object.keys(view.match!.you).sort()).toEqual(['allegiance', 'ballot', 'card']);
+      expect(view.match!.you.card!.job).toBe(view.players[index]!.job);
+      expect(view.match!.debrief).toBeNull();
       for (const player of view.players) {
         expect(Object.keys(player).sort()).toEqual(['host', 'job', 'name', 'ready', 'seat']);
       }
       expect(response.body.match(/insider|loyal/g)).toHaveLength(1);
-      expect(response.body).not.toMatch(/variant|costs|prefix|correct|score/i);
+      expect(response.body).not.toMatch(/variant|correct|score|insiders|tally/i);
       expect(response.headers['cache-control']).toBe('no-store');
     }
 

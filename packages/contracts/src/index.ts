@@ -37,6 +37,31 @@ export const joinRoomRequest = z.strictObject({
 export const readyRequest = z.strictObject({ ready: z.boolean(), commandId });
 export const commandRequest = z.strictObject({ commandId });
 
+/** Sent once, when a socket connects. */
+export const socketAuth = z.strictObject({ roomId: z.uuid(), sessionToken: secretToken });
+export const phaseRequest = z.strictObject({ phaseId: z.uuid(), commandId });
+export const ballotRequest = z.strictObject({
+  phaseId: z.uuid(),
+  route: z.enum(ROUTES),
+  expectedRevision: z.int().min(0).max(1_000_000),
+  commandId,
+});
+
+const route = z.enum(ROUTES);
+const prefix = z.string().regex(/^[A-Z]$/);
+const amount = z.int().min(0).max(99);
+/** A public claim. Every player can send every kind, true or not. */
+export const report = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('radio'), route, prefix }),
+  z.strictObject({ kind: z.literal('validity'), prefix, valid: z.boolean() }),
+  z.strictObject({ kind: z.literal('cost'), route, value: amount }),
+  z.strictObject({ kind: z.literal('time'), route, value: amount }),
+  z.strictObject({ kind: z.literal('budget'), value: amount }),
+  z.strictObject({ kind: z.literal('limit'), value: amount }),
+]);
+export type Report = z.infer<typeof report>;
+export const reportRequest = z.strictObject({ phaseId: z.uuid(), report, commandId });
+
 export interface SeatCredentials {
   readonly roomId: string;
   readonly seat: Seat;
@@ -60,24 +85,110 @@ export interface PlayerView {
   readonly job: Job | null;
 }
 
+export type Phase = 'briefing' | 'discussion' | 'ballot' | 'result' | 'handoff' | 'ended';
+export type Allegiance = 'loyal' | 'insider';
+
+/** One job's evidence for the current round. A player only receives their own. */
+export type EvidenceCard =
+  | {
+      readonly job: 'communications';
+      readonly messages: readonly { readonly route: Route; readonly prefix: string; readonly receivedAt: string }[];
+    }
+  | { readonly job: 'intelligence'; readonly window: string; readonly validPrefixes: readonly string[] }
+  | {
+      readonly job: 'systems';
+      readonly energy: number;
+      readonly reserve: number;
+      readonly costs: readonly { readonly route: Route; readonly cost: number }[];
+    }
+  | {
+      readonly job: 'navigation';
+      readonly limit: number;
+      readonly routes: readonly { readonly route: Route; readonly minutes: number }[];
+    }
+  | {
+      readonly job: 'commander';
+      readonly objective: string;
+      readonly constraints: readonly string[];
+      readonly tiePriority: readonly Route[];
+    };
+
+export interface ReportView {
+  readonly seat: Seat;
+  readonly report: Report;
+  readonly at: string;
+}
+
+/** What the whole table learns when a ballot resolves. The correct route waits for the debrief. */
+export interface RoundOutcome {
+  readonly round: number;
+  readonly chosenRoute: Route;
+  readonly success: boolean;
+  /** True when the public priority order broke a tie. */
+  readonly tied: boolean;
+}
+
+/** Everything that was secret. Sent only once the match is over. */
+export interface DebriefView {
+  /** False when two failed quorums ended the match. */
+  readonly ranked: boolean;
+  readonly team: { readonly correctRoutes: number; readonly rescued: boolean } | null;
+  readonly jobs: Readonly<Record<Seat, Job>>;
+  readonly insiders: { readonly first: Seat; readonly second: Seat | null };
+  readonly rounds: readonly (RoundOutcome & {
+    readonly attempt: number;
+    readonly correctRoute: Route;
+    readonly tally: Readonly<Record<Route, number>>;
+    readonly validPrefixes: readonly string[];
+    readonly budget: number;
+    readonly limit: number;
+    readonly evidence: readonly {
+      readonly route: Route;
+      readonly prefix: string;
+      readonly cost: number;
+      readonly minutes: number;
+      readonly rejections: readonly ('invalid-prefix' | 'over-budget' | 'too-slow')[];
+    }[];
+  })[];
+  readonly players: readonly {
+    readonly seat: Seat;
+    readonly earned: number;
+    readonly available: number;
+    readonly ratio: number | null;
+  }[];
+}
+
 export interface MatchView {
   readonly status: MatchStatus;
   readonly round: number;
   readonly attempt: number;
-  /** Null between rounds. Ballots must quote it. */
-  readonly phaseId: string | null;
-  /** Null between rounds and in untimed rooms. */
-  readonly ballotDeadline: string | null;
+  readonly phase: Phase;
+  /** Changes with every phase and resume. Ballots, reports and "done" must quote it. */
+  readonly phaseId: string;
+  /** Null while paused, in untimed rooms and after the end. */
+  readonly endsAt: string | null;
+  /** `quorum` means too few voted and the round will be replayed. */
+  readonly paused: { readonly reason: 'host' | 'quorum'; readonly remainingMs: number | null } | null;
+  readonly results: readonly RoundOutcome[];
+  /** This round's public reports, oldest first. */
+  readonly reports: readonly ReportView[];
+  /** Untimed rooms: who is ready for the next phase. */
+  readonly doneSeats: readonly Seat[];
+  readonly debrief: DebriefView | null;
   /** The requesting seat's secrets only. */
   readonly you: {
-    readonly allegiance: 'loyal' | 'insider';
+    readonly allegiance: Allegiance;
     readonly ballot: { readonly route: Route; readonly revision: number } | null;
+    /** Null outside briefing, discussion and ballot. */
+    readonly card: EvidenceCard | null;
   };
 }
 
 /** One seat's view of its room, built field by field on the server. */
 export interface RoomView {
   readonly roomId: string;
+  /** For correcting the browser's clock when showing countdowns. */
+  readonly serverTime: string;
   readonly status: RoomStatus;
   readonly untimed: boolean;
   readonly seat: Seat;
@@ -85,6 +196,45 @@ export interface RoomView {
   readonly match: MatchView | null;
 }
 
+/** The view pushed over a socket, which also knows who is connected. */
+export interface LiveRoomView extends RoomView {
+  readonly connected: readonly Seat[];
+}
+
 export interface ErrorBody {
   readonly error: { readonly code: string; readonly message: string };
+}
+
+export type Ack<T> =
+  | { readonly ok: true; readonly data: T }
+  | { readonly ok: false; readonly error: ErrorBody['error'] };
+
+export type BallotReply =
+  | { readonly accepted: true; readonly revision: number }
+  | {
+      readonly accepted: false;
+      readonly reason: 'invalid-seat' | 'stale-phase' | 'deadline-passed' | 'invalid-route' | 'revision-conflict';
+      readonly revision: number;
+    };
+
+type Command<Input, Output> = (input: Input, ack: (reply: Ack<Output>) => void) => void;
+
+/** Socket events a client may send. Each needs an acknowledgement callback. */
+export interface ClientToServerEvents {
+  'room.ready': Command<z.input<typeof readyRequest>, { ready: boolean }>;
+  'match.start': Command<z.input<typeof commandRequest>, { started: true }>;
+  'report.submit': Command<z.input<typeof reportRequest>, { reported: true }>;
+  'ballot.put': Command<z.input<typeof ballotRequest>, BallotReply>;
+  'phase.done': Command<z.input<typeof phaseRequest>, { done: true }>;
+  'room.pause': Command<z.input<typeof commandRequest>, { paused: true }>;
+  'room.resume': Command<z.input<typeof commandRequest>, { paused: false }>;
+}
+
+export interface ServerToClientEvents {
+  /** The whole state this seat may see. Sent on connect and after every change. */
+  'room.view': (view: LiveRoomView) => void;
+  'phase.changed': (change: Pick<MatchView, 'phase' | 'phaseId' | 'endsAt' | 'paused'>) => void;
+  'debrief.ready': () => void;
+  /** This sign-in was replaced, left or expired. The server disconnects next. */
+  'session.ended': () => void;
 }

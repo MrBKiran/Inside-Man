@@ -1,30 +1,22 @@
+import { randomUUID } from 'node:crypto';
+import type { Report } from '@inside-man/contracts';
 import {
   castBallot as applyBallot,
-  closeRound as resolveRound,
   drawIndex,
-  finalRoutes,
   NIGHT_FERRY_VARIANTS,
-  performHandoff,
   SEATS,
   startMatch as dealMatch,
-  startReplay,
   VARIANT_IDS,
   type BallotRejection,
 } from '@inside-man/engine';
-import { inTransaction } from '../db/pool.js';
 import { runCommand } from './commands.js';
 import type { Deps } from './deps.js';
 import { AppError } from './errors.js';
-import {
-  insertMatch,
-  loadBallotBox,
-  loadMatch,
-  openRound,
-  saveBallot,
-  saveClose,
-  saveProgress,
-} from './matchStore.js';
-import { listSeats, lockRoom, requireHost, requireStatus } from './rooms.js';
+import { insertMatch, loadBallotBox, loadMatch, openRound, saveBallot, setPhase } from './matchStore.js';
+import { listSeats, requireHost, requireStatus } from './rooms.js';
+
+/** Stops one player flooding the board. Counted per round attempt. */
+export const MAX_REPORTS_PER_ROUND = 12;
 
 export async function startMatch(
   deps: Deps,
@@ -43,7 +35,8 @@ export async function startMatch(
     const variant = VARIANT_IDS[drawIndex(deps.random, VARIANT_IDS.length)]!;
     const state = dealMatch(NIGHT_FERRY_VARIANTS[variant], SEATS, deps.random);
     const matchId = await insertMatch(tx, roomId, variant, state, now);
-    await openRound(tx, matchId, state, room.untimed, now);
+    await openRound(tx, matchId, state, now);
+    await setPhase(tx, matchId, 'briefing', { untimed: room.untimed, now });
     await tx.query("UPDATE rooms SET status = 'in-match', updated_at = $2 WHERE id = $1", [roomId, now]);
     return { started: true as const };
   });
@@ -71,7 +64,7 @@ export async function castBallot(
   try {
     return await runCommand(deps, roomId, token, command, async ({ tx, session, now }) => {
       const match = await loadMatch(tx, roomId);
-      if (!match || match.latest.closedAt !== null) {
+      if (!match || match.phase.name !== 'ballot' || match.phase.pause) {
         throw new Rejected({ accepted: false, reason: 'stale-phase', revision: 0 });
       }
       const box = await loadBallotBox(tx, match);
@@ -93,48 +86,42 @@ export async function castBallot(
   }
 }
 
-export type CloseOutcome = 'closed' | 'already-closed' | 'not-due' | 'stale-phase';
-
-/**
- * Server command, never exposed to clients: resolves one round attempt. Safe to call twice.
- * A timed round cannot close before its deadline. Resolving round two also draws and stores
- * the second insider, so a restart can never redraw it.
- */
-export async function closeRound(deps: Deps, roomId: string, phaseId: string): Promise<CloseOutcome> {
-  return inTransaction(deps.db, async (tx) => {
-    const room = await lockRoom(tx, roomId);
-    const match = room && (await loadMatch(tx, roomId));
-    if (!match || match.latest.phaseId !== phaseId) return 'stale-phase';
-    if (match.latest.closedAt !== null) return 'already-closed';
-    const now = deps.now();
-    if (match.latest.deadline && now < match.latest.deadline) return 'not-due';
-
-    let next = resolveRound(match.state, finalRoutes(await loadBallotBox(tx, match)));
-    if (next.status === 'handoff') next = performHandoff(next, deps.random);
-    await saveClose(tx, match, next, now);
-    if (next.status === 'completed' || next.status === 'unranked') {
-      await tx.query("UPDATE rooms SET status = 'finished', updated_at = $2 WHERE id = $1", [roomId, now]);
-    }
-    return 'closed';
-  });
-}
-
-/**
- * Server command: opens the round (or replay) that follows the closed attempt `afterPhaseId`.
- * Returns the new phase ID, or null if that step has already happened or the match is over.
- */
-export async function openNextRound(deps: Deps, roomId: string, afterPhaseId: string): Promise<string | null> {
-  return inTransaction(deps.db, async (tx) => {
-    const room = await lockRoom(tx, roomId);
-    if (!room || room.status !== 'in-match') return null;
+/** A public claim. It is not checked against the evidence: players may bluff. */
+export async function submitReport(
+  deps: Deps,
+  roomId: string,
+  token: string,
+  input: { phaseId: string; report: Report; commandId: string },
+): Promise<{ reported: true }> {
+  const command = {
+    id: input.commandId,
+    type: 'report.submit',
+    payload: { phaseId: input.phaseId, report: JSON.stringify(input.report) },
+  };
+  return runCommand(deps, roomId, token, command, async ({ tx, room, session, now }) => {
+    requireStatus(room, 'in-match');
     const match = await loadMatch(tx, roomId);
-    if (!match || match.latest.phaseId !== afterPhaseId || match.latest.closedAt === null) return null;
-    const now = deps.now();
-    let { state } = match;
-    if (state.status === 'replay-pending') {
-      state = startReplay(state);
-      await saveProgress(tx, match.id, state, now);
+    if (!match || match.phase.id !== input.phaseId) {
+      throw new AppError('stale-phase', 'That phase has ended');
     }
-    return openRound(tx, match.id, state, room.untimed, now);
+    const { name, pause, endsAt } = match.phase;
+    if (name !== 'discussion' || pause || (endsAt && now >= endsAt)) {
+      throw new AppError('wrong-state', 'Reports can only be sent during the discussion');
+    }
+    const { roundNumber, attempt } = match.state;
+    const { rows } = await tx.query<{ sent: number }>(
+      `SELECT count(*)::int AS sent FROM public_reports
+       WHERE match_id = $1 AND round_number = $2 AND attempt = $3 AND seat = $4`,
+      [match.id, roundNumber, attempt, session.seat],
+    );
+    if (rows[0]!.sent >= MAX_REPORTS_PER_ROUND) {
+      throw new AppError('too-many-reports', 'You have sent all your reports for this round');
+    }
+    await tx.query(
+      `INSERT INTO public_reports (id, match_id, round_number, attempt, seat, body, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [randomUUID(), match.id, roundNumber, attempt, session.seat, JSON.stringify(input.report), now],
+    );
+    return { reported: true as const };
   });
 }

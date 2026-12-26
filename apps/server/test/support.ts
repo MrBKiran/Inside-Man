@@ -3,10 +3,12 @@ import type { SeatCredentials } from '@inside-man/contracts';
 import { NIGHT_FERRY_VARIANTS, solveRound, type RandomSource, type Route } from '@inside-man/engine';
 import { describe } from 'vitest';
 import { migrate } from '../src/db/migrator.js';
-import { createPool, type Db } from '../src/db/pool.js';
+import { createPool, inTransaction, type Db } from '../src/db/pool.js';
 import type { Deps } from '../src/services/deps.js';
 import { startMatch } from '../src/services/gameplay.js';
 import { createInvitation, createRoom, joinRoom, setReady } from '../src/services/lobby.js';
+import { loadMatch, type PhaseName, type StoredMatch } from '../src/services/matchStore.js';
+import { advancePhase } from '../src/services/phases.js';
 
 const url = process.env.TEST_DATABASE_URL;
 if (!url && process.env.REQUIRE_DB === 'true') {
@@ -137,4 +139,27 @@ export function answer(variant: 'A' | 'B' | 'C', round: number): Route {
   const solution = solveRound(mission.rounds[round - 1]!, mission.priority);
   if (solution.status !== 'solved') throw new Error('fixture must have one answer');
   return solution.route;
+}
+
+export const stored = (deps: Deps, roomId: string): Promise<StoredMatch> =>
+  inTransaction(deps.db, async (tx) => (await loadMatch(tx, roomId))!);
+
+/** Lets the current timed phase run out and moves on, returning the phase it left. */
+export async function expire(deps: Deps, clock: Clock, roomId: string): Promise<PhaseName> {
+  const { phase } = await stored(deps, roomId);
+  if (!phase.endsAt) throw new Error(`the ${phase.name} phase has no deadline`);
+  clock.advance(Math.max(0, (phase.endsAt.getTime() - clock.now().getTime()) / 1000));
+  const outcome = await advancePhase(deps, roomId, phase.id);
+  if (outcome !== 'advanced') throw new Error(`could not leave ${phase.name}: ${outcome}`);
+  return phase.name;
+}
+
+/** Runs timed phases out until the match reaches `target`. */
+export async function reach(deps: Deps, clock: Clock, roomId: string, target: PhaseName): Promise<StoredMatch> {
+  for (let steps = 0; steps < 10; steps += 1) {
+    const match = await stored(deps, roomId);
+    if (match.phase.name === target) return match;
+    await expire(deps, clock, roomId);
+  }
+  throw new Error(`never reached ${target}`);
 }

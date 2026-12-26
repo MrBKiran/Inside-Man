@@ -12,19 +12,21 @@ import {
   type VariantId,
 } from '@inside-man/engine';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
-import { inTransaction, type Db } from '../src/db/pool.js';
 import type { Deps } from '../src/services/deps.js';
-import { castBallot, closeRound, openNextRound, startMatch } from '../src/services/gameplay.js';
-import { loadMatch, ROUND_SECONDS, type StoredMatch } from '../src/services/matchStore.js';
+import { castBallot, startMatch } from '../src/services/gameplay.js';
+import { advanceDuePhases, advancePhase, markDone, pauseMatch, resumeMatch } from '../src/services/phases.js';
 import { getRoomView } from '../src/services/views.js';
 import {
   answer,
   Clock,
   createTestDb,
   describeDb,
+  expire,
   fillRoom,
+  reach,
   readyAll,
   startedTable,
+  stored as storedMatch,
   testRandom,
   type Table,
   type TestDb,
@@ -48,8 +50,7 @@ describeDb('match persistence', () => {
   /** A separate pool and random source, as a restarted or second server would have. */
   const restarted = (): Deps => ({ db: testDb.connect(), now: clock.now, random: testRandom() });
 
-  const stored = (table: Table, db: Db = testDb.db): Promise<StoredMatch> =>
-    inTransaction(db, async (tx) => (await loadMatch(tx, table.roomId))!);
+  const stored = (table: Table) => storedMatch(deps, table.roomId);
 
   async function count(sql: string, params: unknown[]): Promise<number> {
     const { rows } = await testDb.db.query<{ count: number }>(`SELECT count(*)::int AS count ${sql}`, params);
@@ -64,16 +65,16 @@ describeDb('match persistence', () => {
       commandId: randomUUID(),
     });
 
+  /** Runs out any phases before the ballot, then has all five vote. */
   async function voteAll(table: Table, route: Route): Promise<string> {
-    const { phaseId } = (await stored(table)).latest;
-    for (const seat of SEATS) expect(await vote(table, seat, phaseId, route)).toMatchObject({ accepted: true });
-    return phaseId;
+    const { id } = (await reach(deps, clock, table.roomId, 'ballot')).phase;
+    for (const seat of SEATS) expect(await vote(table, seat, id, route)).toMatchObject({ accepted: true });
+    return id;
   }
 
   async function resolve(table: Table, route: Route): Promise<string> {
     const phaseId = await voteAll(table, route);
-    clock.advance(ROUND_SECONDS);
-    expect(await closeRound(deps, table.roomId, phaseId)).toBe('closed');
+    await expire(deps, clock, table.roomId);
     return phaseId;
   }
 
@@ -106,18 +107,18 @@ describeDb('match persistence', () => {
   it('two concurrent closes give one result and five score rows', async () => {
     const table = await startedTable(deps);
     const phaseId = await voteAll(table, 'Amber');
-    clock.advance(ROUND_SECONDS);
+    clock.advance(30);
 
     const other = restarted();
     const outcomes = values(
       await testDb.race(
         table.roomId,
-        () => closeRound(deps, table.roomId, phaseId),
-        () => closeRound(other, table.roomId, phaseId),
+        () => advancePhase(deps, table.roomId, phaseId),
+        () => advancePhase(other, table.roomId, phaseId),
       ),
     );
 
-    expect(outcomes.sort()).toEqual(['already-closed', 'closed']);
+    expect(outcomes.sort()).toEqual(['advanced', 'stale-phase']);
     const { id } = await stored(table);
     expect(await count('FROM round_results WHERE match_id = $1', [id])).toBe(1);
     expect(await count('FROM scores WHERE match_id = $1', [id])).toBe(5);
@@ -144,78 +145,162 @@ describeDb('match persistence', () => {
     let expected = dealMatch(NIGHT_FERRY_VARIANTS[variant], SEATS, random);
     expect((await stored(table)).state).toEqual(expected);
 
+    const phases: string[] = [];
     for (let round = 1; round <= 4; round += 1) {
       const route = answer(variant, round);
-      const phaseId = await resolve(table, route);
+      await reach(deps, clock, table.roomId, 'ballot');
+      await resolve(table, route);
       expected = resolveRound(expected, Object.fromEntries(SEATS.map((seat) => [seat, route])));
       if (expected.status === 'handoff') expected = performHandoff(expected, random);
 
       deps = { ...deps, db: testDb.connect() };
       expect((await stored(table)).state).toEqual(expected);
-      expect(await closeRound(deps, table.roomId, phaseId)).toBe('already-closed');
-      const opened = await openNextRound(deps, table.roomId, phaseId);
-      expect(opened === null).toBe(round === 4);
+
+      phases.push(await expire(deps, clock, table.roomId));
+      const next = (await stored(table)).phase.name;
+      if (next === 'handoff') phases.push(await expire(deps, clock, table.roomId));
     }
 
-    const { state } = await stored(table);
+    const { state, phase } = await stored(table);
+    expect(phases).toEqual(['result', 'result', 'handoff', 'result', 'result']);
+    expect(phase.name).toBe('ended');
+    expect(await advancePhase(deps, table.roomId, phase.id)).toBe('stale-phase');
     expect(buildDebrief(state)).toEqual(buildDebrief(expected));
     expect(state.insiders.second).not.toBe(state.insiders.first);
-    expect((await getRoomView(deps, table.roomId, table.players[0]!.sessionToken)).status).toBe('finished');
+    const view = await getRoomView(deps, table.roomId, table.players[0]!.sessionToken);
+    expect(view.status).toBe('finished');
+    expect(view.match!.debrief).toMatchObject({ ranked: true, team: { correctRoutes: 4, rescued: true } });
   });
 
-  it('opens the next round once, even when asked twice at once', async () => {
+  it('gives each phase its own length', async () => {
     const table = await startedTable(deps);
-    const phaseId = await resolve(table, 'Amber');
-    const other = restarted();
-    const opened = values(
-      await testDb.race(
-        table.roomId,
-        () => openNextRound(deps, table.roomId, phaseId),
-        () => openNextRound(other, table.roomId, phaseId),
-      ),
-    );
-    expect(opened.filter((id) => id !== null)).toHaveLength(1);
+    const lengths: [string, number][] = [];
+    for (let step = 0; step < 4; step += 1) {
+      const { phase } = await stored(table);
+      lengths.push([phase.name, (phase.endsAt!.getTime() - clock.now().getTime()) / 1000]);
+      if (phase.name === 'ballot') await voteAll(table, 'Amber');
+      await expire(deps, clock, table.roomId);
+    }
+    expect(lengths).toEqual([
+      ['briefing', 20],
+      ['discussion', 120],
+      ['ballot', 30],
+      ['result', 15],
+    ]);
   });
 
-  it('will not close a timed round early', async () => {
+  it('will not leave a timed phase early', async () => {
     const table = await startedTable(deps);
-    const { phaseId } = (await stored(table)).latest;
-    clock.advance(ROUND_SECONDS - 1);
-    expect(await closeRound(deps, table.roomId, phaseId)).toBe('not-due');
+    const { id } = (await stored(table)).phase;
+    clock.advance(19);
+    expect(await advancePhase(deps, table.roomId, id)).toBe('not-due');
     clock.advance(1);
-    expect(await closeRound(deps, table.roomId, phaseId)).toBe('closed');
-    expect(await closeRound(deps, table.roomId, randomUUID())).toBe('stale-phase');
+    expect(await advancePhase(deps, table.roomId, id)).toBe('advanced');
+    expect(await advancePhase(deps, table.roomId, randomUUID())).toBe('stale-phase');
   });
 
-  it('closes an untimed round when told to', async () => {
-    const table = await startedTable(deps, true);
-    const { latest } = await stored(table);
-    expect(latest.deadline).toBeNull();
-    clock.advance(3600);
-    expect(await vote(table, 1, latest.phaseId, 'Blue')).toMatchObject({ accepted: true });
-    expect(await closeRound(deps, table.roomId, latest.phaseId)).toBe('closed');
-  });
-
-  it('replays once without quorum, then ends the match unranked with no scores', async () => {
+  it('moves on every overdue room after a restart, one phase at a time', async () => {
     const table = await startedTable(deps);
+    clock.advance(3600);
+    const other = restarted();
+    const fail = (error: unknown) => {
+      throw error;
+    };
+    await advanceDuePhases(other, fail);
+    // The next phase gets its full length from now, so an outage does not skip the discussion.
+    const { phase } = await stored(table);
+    expect(phase.name).toBe('discussion');
+    expect(phase.endsAt!.getTime() - clock.now().getTime()).toBe(120_000);
+  });
+
+  it('keeps the time left across a pause and refuses what was sent for the old phase', async () => {
+    const table = await startedTable(deps);
+    const { id } = (await reach(deps, clock, table.roomId, 'ballot')).phase;
+    const host = table.players[0]!.sessionToken;
+    const command = () => ({ commandId: randomUUID() });
+    await expect(
+      pauseMatch(deps, table.roomId, table.players[1]!.sessionToken, command()),
+    ).rejects.toMatchObject({ code: 'forbidden' });
+
+    clock.advance(12);
+    await pauseMatch(deps, table.roomId, host, command());
+    clock.advance(600);
+    expect(await advancePhase(deps, table.roomId, id)).toBe('paused');
+    expect(await vote(table, 2, id, 'Amber')).toMatchObject({ reason: 'stale-phase' });
+
+    await resumeMatch(deps, table.roomId, host, command());
+    const { phase } = await stored(table);
+    expect(phase.id).not.toBe(id);
+    expect(phase.endsAt!.getTime() - clock.now().getTime()).toBe(18_000);
+    expect(await vote(table, 2, id, 'Amber')).toMatchObject({ reason: 'stale-phase' });
+    expect(await vote(table, 2, phase.id, 'Amber')).toMatchObject({ accepted: true });
+  });
+
+  it('moves an untimed room on only when all five are ready, and only after voting', async () => {
+    const table = await startedTable(deps, true);
+    const done = (seat: number, phaseId: string) =>
+      markDone(deps, table.roomId, table.players[seat - 1]!.sessionToken, {
+        phaseId,
+        commandId: randomUUID(),
+      });
+    const allDone = async () => {
+      const { id } = (await stored(table)).phase;
+      for (const seat of SEATS) await done(seat, id);
+    };
+
+    const { phase } = await stored(table);
+    expect(phase.endsAt).toBeNull();
+    clock.advance(3600);
+    expect(await advancePhase(deps, table.roomId, phase.id)).toBe('not-due');
+    for (const seat of [1, 2, 3, 4]) await done(seat, phase.id);
+    await done(4, phase.id);
+    expect((await stored(table)).phase.name).toBe('briefing');
+    await done(5, phase.id);
+    expect((await stored(table)).phase.name).toBe('discussion');
+    await expect(done(1, phase.id)).rejects.toMatchObject({ code: 'stale-phase' });
+
+    await allDone();
+    const ballot = (await stored(table)).phase.id;
+    await expect(done(1, ballot)).rejects.toMatchObject({ code: 'wrong-state' });
+    for (const seat of SEATS) await vote(table, seat, ballot, 'Blue');
+    await allDone();
+    expect((await stored(table)).phase.name).toBe('result');
+  });
+
+  it('pauses once for a replay without quorum, then ends the match unranked with no scores', async () => {
+    const table = await startedTable(deps);
+    const host = table.players[0]!.sessionToken;
     for (const attempt of [1, 2]) {
-      const { latest } = await stored(table);
-      expect(latest.attempt).toBe(attempt);
-      await vote(table, 1, latest.phaseId, 'Amber');
-      await vote(table, 2, latest.phaseId, 'Amber');
-      clock.advance(ROUND_SECONDS);
-      expect(await closeRound(deps, table.roomId, latest.phaseId)).toBe('closed');
-      await openNextRound(deps, table.roomId, latest.phaseId);
+      const { phase, state } = await reach(deps, clock, table.roomId, 'ballot');
+      expect(state.attempt).toBe(attempt);
+      await vote(table, 1, phase.id, 'Amber');
+      await vote(table, 2, phase.id, 'Amber');
+      await expire(deps, clock, table.roomId);
+      if (attempt === 1) {
+        const paused = await stored(table);
+        expect(paused.phase).toMatchObject({
+          name: 'briefing',
+          endsAt: null,
+          pause: { reason: 'quorum', remainingMs: 20_000 },
+        });
+        await resumeMatch(deps, table.roomId, host, { commandId: randomUUID() });
+      }
     }
     const match = await stored(table);
     expect(match.state.status).toBe('unranked');
+    expect(match.phase.name).toBe('ended');
     expect(await count('FROM scores WHERE match_id = $1', [match.id])).toBe(0);
+    const view = await getRoomView(deps, table.roomId, host);
+    expect(view.status).toBe('finished');
+    expect(view.match!.debrief).toMatchObject({ ranked: false, team: null, rounds: [] });
   });
 
-  it('counts the last revision and refuses late, stale and conflicting ballots', async () => {
+  it('accepts ballots only during the ballot, and counts the last revision', async () => {
     const table = await startedTable(deps);
-    const { phaseId } = (await stored(table)).latest;
+    const briefing = (await stored(table)).phase.id;
+    expect(await vote(table, 1, briefing, 'Amber')).toMatchObject({ reason: 'stale-phase' });
 
+    const { id: phaseId } = (await reach(deps, clock, table.roomId, 'ballot')).phase;
     expect(await vote(table, 1, phaseId, 'Amber')).toEqual({ accepted: true, revision: 1 });
     expect(await vote(table, 1, phaseId, 'Blue', 1)).toEqual({ accepted: true, revision: 2 });
     expect(await vote(table, 1, phaseId, 'Cedar', 1)).toEqual({
@@ -226,7 +311,7 @@ describeDb('match persistence', () => {
     expect(await vote(table, 2, randomUUID(), 'Amber')).toMatchObject({ reason: 'stale-phase' });
     expect(await vote(table, 2, phaseId, 'Delta' as Route)).toMatchObject({ reason: 'invalid-route' });
 
-    clock.advance(ROUND_SECONDS);
+    clock.advance(30);
     expect(await vote(table, 2, phaseId, 'Amber')).toMatchObject({ reason: 'deadline-passed' });
 
     const view = await getRoomView(deps, table.roomId, table.players[0]!.sessionToken);
@@ -235,7 +320,7 @@ describeDb('match persistence', () => {
 
   it('answers a retried ballot with the first receipt, and rejects a reused command ID', async () => {
     const table = await startedTable(deps);
-    const { phaseId } = (await stored(table)).latest;
+    const { id: phaseId } = (await reach(deps, clock, table.roomId, 'ballot')).phase;
     const token = table.players[0]!.sessionToken;
     const ballot = { phaseId, route: 'Amber', expectedRevision: 0, commandId: randomUUID() };
 
@@ -252,7 +337,7 @@ describeDb('match persistence', () => {
       { accepted: true, revision: 1 },
     ]);
 
-    clock.advance(ROUND_SECONDS);
+    clock.advance(30);
     expect(await castBallot(deps, table.roomId, token, ballot)).toEqual({ accepted: true, revision: 1 });
     await expect(
       castBallot(deps, table.roomId, token, { ...ballot, route: 'Blue' }),

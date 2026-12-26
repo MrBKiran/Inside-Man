@@ -86,7 +86,7 @@ export async function joinRoom(
   input: { invitationToken: string; name: string; commandId: string },
 ): Promise<SeatCredentials> {
   const refused = () => new AppError('invalid-invitation', 'That invitation is not valid any more');
-  return inTransaction(deps.db, async (tx) => {
+  const credentials = await inTransaction(deps.db, async (tx) => {
     const room = await lockRoom(tx, roomId);
     if (!room) throw refused();
     const now = deps.now();
@@ -127,6 +127,8 @@ export async function joinRoom(
     );
     return { roomId, seat, sessionToken: session.token };
   });
+  deps.events?.publish(roomId);
+  return credentials;
 }
 
 export async function setReady(
@@ -167,4 +169,5 @@ export async function leaveRoom(deps: Deps, roomId: string, token: string): Prom
       ]);
     }
   });
+  deps.events?.publish(roomId);
 }

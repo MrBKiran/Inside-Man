@@ -14,41 +14,50 @@ import {
 } from '@inside-man/engine';
 import type { Tx } from '../db/pool.js';
 
-export interface RoundAttempt {
-  readonly roundNumber: number;
-  readonly attempt: number;
-  readonly phaseId: string;
-  readonly deadline: Date | null;
-  readonly closedAt: Date | null;
+export type PhaseName = keyof typeof PHASE_SECONDS | 'ended';
+
+export type PauseReason = 'host' | 'quorum';
+
+export interface CurrentPhase {
+  readonly name: PhaseName;
+  readonly id: string;
+  /** Null while paused, in untimed rooms and after the end. */
+  readonly endsAt: Date | null;
+  readonly pause: { readonly reason: PauseReason; readonly remainingMs: number | null } | null;
 }
 
 export interface StoredMatch {
   readonly id: string;
   readonly variant: VariantId;
   readonly state: MatchState;
-  /** The most recent round attempt, open or closed. */
-  readonly latest: RoundAttempt;
+  readonly phase: CurrentPhase;
 }
 
-/** Briefing, discussion and ballot share one deadline until Phase 3 adds phase timers. */
-export const ROUND_SECONDS =
-  PHASE_SECONDS.briefing + PHASE_SECONDS.discussion + PHASE_SECONDS.ballot;
+export async function openRound(tx: Tx, matchId: string, state: MatchState, now: Date): Promise<void> {
+  await tx.query(
+    'INSERT INTO round_attempts (match_id, round_number, attempt, opened_at) VALUES ($1, $2, $3, $4)',
+    [matchId, state.roundNumber, state.attempt, now],
+  );
+}
 
-export async function openRound(
+/**
+ * Starts a new phase with a new ID. A timed phase gets its full length unless it starts paused,
+ * in which case that length is kept for the resume.
+ */
+export async function setPhase(
   tx: Tx,
   matchId: string,
-  state: MatchState,
-  untimed: boolean,
-  now: Date,
-): Promise<string> {
-  const phaseId = randomUUID();
-  const deadline = untimed ? null : new Date(now.getTime() + ROUND_SECONDS * 1000);
+  name: PhaseName,
+  options: { untimed: boolean; now: Date; pause?: PauseReason },
+): Promise<void> {
+  const { untimed, now, pause } = options;
+  const length = untimed || name === 'ended' ? null : PHASE_SECONDS[name] * 1000;
+  const endsAt = length === null || pause ? null : new Date(now.getTime() + length);
   await tx.query(
-    `INSERT INTO round_attempts (match_id, round_number, attempt, phase_id, opened_at, ballot_deadline)
-     VALUES ($1, $2, $3, $4, $5, $6)`,
-    [matchId, state.roundNumber, state.attempt, phaseId, now, deadline],
+    `UPDATE matches SET phase = $2, phase_id = $3, phase_ends_at = $4, pause_reason = $5, pause_remaining_ms = $6
+     WHERE id = $1`,
+    [matchId, name, randomUUID(), endsAt, pause ?? null, pause ? length : null],
   );
-  return phaseId;
 }
 
 export async function insertMatch(
@@ -60,9 +69,11 @@ export async function insertMatch(
 ): Promise<string> {
   const id = randomUUID();
   await tx.query(
-    `INSERT INTO matches (id, room_id, number, variant, status, round_number, attempt, insider_first, started_at)
-     SELECT $1, $2, coalesce(max(number), 0) + 1, $3, $4, $5, $6, $7, $8 FROM matches WHERE room_id = $2`,
-    [id, roomId, variant, state.status, state.roundNumber, state.attempt, state.insiders.first, now],
+    `INSERT INTO matches
+       (id, room_id, number, variant, status, round_number, attempt, insider_first, started_at, phase, phase_id)
+     SELECT $1, $2, coalesce(max(number), 0) + 1, $3, $4, $5, $6, $7, $8, 'briefing', $9
+     FROM matches WHERE room_id = $2`,
+    [id, roomId, variant, state.status, state.roundNumber, state.attempt, state.insiders.first, now, randomUUID()],
   );
   for (const [seat, job] of Object.entries(state.jobs)) {
     await tx.query('INSERT INTO job_assignments (match_id, seat, job) VALUES ($1, $2, $3)', [
@@ -104,9 +115,16 @@ export async function loadMatch(tx: Tx, roomId: string): Promise<StoredMatch | n
     attempt: number;
     first: Seat;
     second: Seat | null;
+    phase: PhaseName;
+    phaseId: string;
+    phaseEndsAt: Date | null;
+    pauseReason: PauseReason | null;
+    pauseRemainingMs: number | null;
   }>(
     `SELECT id, variant, status, round_number AS "roundNumber", attempt,
-            insider_first AS first, insider_second AS second
+            insider_first AS first, insider_second AS second,
+            phase, phase_id AS "phaseId", phase_ends_at AS "phaseEndsAt",
+            pause_reason AS "pauseReason", pause_remaining_ms AS "pauseRemainingMs"
      FROM matches WHERE room_id = $1 ORDER BY number DESC LIMIT 1`,
     [roomId],
   );
@@ -117,17 +135,15 @@ export async function loadMatch(tx: Tx, roomId: string): Promise<StoredMatch | n
     'SELECT seat, job FROM job_assignments WHERE match_id = $1',
     [row.id],
   );
-  const latest = await tx.query<RoundAttempt>(
-    `SELECT round_number AS "roundNumber", attempt, phase_id AS "phaseId",
-            ballot_deadline AS deadline, closed_at AS "closedAt"
-     FROM round_attempts WHERE match_id = $1 ORDER BY round_number DESC, attempt DESC LIMIT 1`,
-    [row.id],
-  );
-
   return {
     id: row.id,
     variant: row.variant,
-    latest: latest.rows[0]!,
+    phase: {
+      name: row.phase,
+      id: row.phaseId,
+      endsAt: row.phaseEndsAt,
+      pause: row.pauseReason && { reason: row.pauseReason, remainingMs: row.pauseRemainingMs },
+    },
     state: {
       mission: NIGHT_FERRY_VARIANTS[row.variant],
       jobs: Object.fromEntries(jobs.rows.map(({ seat, job }) => [seat, job])) as JobAssignment,
@@ -140,16 +156,17 @@ export async function loadMatch(tx: Tx, roomId: string): Promise<StoredMatch | n
   };
 }
 
+/** The current round attempt's ballots. Its phase ID and deadline only matter during the ballot. */
 export async function loadBallotBox(tx: Tx, match: StoredMatch): Promise<BallotBox> {
-  const { roundNumber, attempt, phaseId, deadline } = match.latest;
+  const { roundNumber, attempt } = match.state;
   const { rows } = await tx.query<{ seat: Seat; route: Ballot['route']; revision: number; acceptedAt: Date }>(
     `SELECT seat, route, revision, accepted_at AS "acceptedAt" FROM ballots
      WHERE match_id = $1 AND round_number = $2 AND attempt = $3`,
     [match.id, roundNumber, attempt],
   );
   return {
-    phaseId,
-    deadline: deadline?.getTime() ?? null,
+    phaseId: match.phase.id,
+    deadline: match.phase.endsAt?.getTime() ?? null,
     ballots: Object.fromEntries(
       rows.map(({ seat, route, revision, acceptedAt }) => [
         seat,
@@ -167,8 +184,8 @@ export async function saveBallot(tx: Tx, match: StoredMatch, seat: Seat, ballot:
      DO UPDATE SET route = excluded.route, revision = excluded.revision, accepted_at = excluded.accepted_at`,
     [
       match.id,
-      match.latest.roundNumber,
-      match.latest.attempt,
+      match.state.roundNumber,
+      match.state.attempt,
       seat,
       ballot.route,
       ballot.revision,
@@ -203,11 +220,11 @@ async function insertResult(tx: Tx, matchId: string, result: RoundResult, now: D
   }
 }
 
-/** Persists the outcome of closing the latest attempt. */
+/** Persists the outcome of closing the current attempt. */
 export async function saveClose(tx: Tx, match: StoredMatch, next: MatchState, now: Date): Promise<void> {
   await tx.query(
     'UPDATE round_attempts SET closed_at = $4 WHERE match_id = $1 AND round_number = $2 AND attempt = $3',
-    [match.id, match.latest.roundNumber, match.latest.attempt, now],
+    [match.id, match.state.roundNumber, match.state.attempt, now],
   );
   for (const result of next.results.slice(match.state.results.length)) {
     await insertResult(tx, match.id, result, now);

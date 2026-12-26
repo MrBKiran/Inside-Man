@@ -2,7 +2,7 @@
 
 A five-player psychological strategy game. The team picks a rescue route from split evidence while one secret insider gains by misleading them. The insider changes after round two.
 
-**Status:** Phases 1 and 2. The rules engine, the server's lobby API and PostgreSQL persistence exist. There is no user interface, live updates or game timer yet, so the game cannot be played. See [Project_State.md](Project_State.md).
+**Status:** Phases 1 to 3. The rules engine, database, live multiplayer server and phase timers exist, and five scripted clients can play a whole match. There is no user interface yet, so people cannot play it. See [Project_State.md](Project_State.md).
 
 ## Requirements
 
@@ -50,7 +50,7 @@ Without `TEST_DATABASE_URL` (in `.env` or the shell) the database tests are repo
 ```
 packages/engine      server-only game rules, mission data and solver
 packages/contracts   client-safe request schemas and view types
-apps/server          services, HTTP API, PostgreSQL access and migrations
+apps/server          services, HTTP API, Socket.IO, phase clock, PostgreSQL access and migrations
 ```
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) and [API.md](API.md). [docs/MISSIONS.md](docs/MISSIONS.md) contains the answers (spoilers).

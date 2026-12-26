@@ -2,6 +2,9 @@
 
 ## 0.1.0 (unreleased)
 
+- Live play over Socket.IO with per-seat views, evidence cards, public reports, secret ballots and the debrief.
+- Server phase timers, host pause and resume, a paused replay after a failed quorum, and an untimed mode that moves on when all five are ready.
+- Migration `002_live_play.sql`. It ends any match started under the previous version.
 - Server: rooms, single-use invitations, seat sessions, readiness and match start over HTTP.
 - PostgreSQL persistence with migrations, command receipts and per-room transaction locking.
 - Client-safe contracts package.
