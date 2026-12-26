@@ -2,7 +2,7 @@
 
 Updated 2026-12-26.
 
-**Phase:** 5, recovery. **Milestone:** 05, dropouts, rejoin, rematch and history (implemented and tested; pull request not yet merged).
+**Phase:** 5, recovery. **Milestone:** 05, dropouts, rejoin, rematch and history, plus the visual redesign of the web client (implemented and tested together on `night-sea-redesign`; pull request not yet merged).
 
 ## Completed
 - Phase 1 (merged): rules engine for Night Ferry A, B and C.
@@ -12,7 +12,7 @@ Updated 2026-12-26.
 - Phase 5: reconnect grace and pause, host migration, restart recovery, rejoin links, rematch, match history, client error screen.
 
 ## In progress
-A visual redesign of the web client is being worked on separately from Phase 5 and will need merging with it.
+Nothing. The redesign ("night crossing": WebGL sea, sea chart, dossier orders) awaits review.
 
 ## Pending
 Phase 6 (see TODO.md).
@@ -42,7 +42,7 @@ Node 24 LTS (>= 22.22.2), TypeScript 7.1, Vitest 5, npm workspaces, Fastify 5, S
 - Fonts are bundled, and sounds are synthesised, so the client makes no third-party requests.
 
 ## Recently modified
-`apps/server/src/{services,realtime}`, `apps/web/src/screens`, `packages/contracts/src`, docs.
+`apps/server/src/{services,realtime}`, `apps/web/src/{scene,components,screens,styles.css}`, `packages/contracts/src`, docs.
 
 ## Database migrations
 `001_init.sql`, `002_live_play.sql`, `003_recovery.sql`. Run `npm run db:migrate` after pulling. 003 was applied over a Phase 4 database with a match in progress.
@@ -51,11 +51,11 @@ Node 24 LTS (>= 22.22.2), TypeScript 7.1, Vitest 5, npm workspaces, Fastify 5, S
 None known.
 
 ## Tests performed
-- Linux, Node 22.24, PostgreSQL 16: `npm run check`, 349 tests passed.
+- Linux, Node 22.24, PostgreSQL 16: `npm run check`, 354 tests passed.
 - `npm run e2e`: five isolated Chromium contexts played four rounds, the debrief and a rematch; a dropped host paused the match, was replaced and rejoined on a new context by link; a timed room counted down and was paused; leaving the lobby freed the seat.
 
 ## Unverified
-Windows with Docker Desktop. Real phones, Safari and Firefox (including how quickly a locked phone counts as dropped). Sound on real devices. Screen readers. A quorum replay in a real browser (covered by server and component tests). Game balance with real people.
+Windows with Docker Desktop. Real phones, Safari and Firefox (including how quickly a locked phone counts as dropped). Sound on real devices. Screen readers. A quorum replay in a real browser (covered by server and component tests). How smoothly the animated sea runs on real graphics hardware and phones, and its battery use (tests use software rendering). Game balance with real people.
 
 ## Remaining risks
 - If the GitHub repository is public, anyone can read the answers. Keep it private, or author unpublished decks before real play.

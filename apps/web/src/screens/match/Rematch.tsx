@@ -10,9 +10,9 @@ export function Rematch({ view, send, offline }: { view: LiveRoomView; send: Sen
   const host = view.players.some((player) => player.seat === view.seat && player.host);
 
   return (
-    <div className="space-y-3">
+    <div className="glass space-y-3 p-4 text-center">
       {host ? (
-        <button type="button" className="button" disabled={offline || busy} onClick={() => run('room.rematch', {})}>
+        <button type="button" className="button w-full" disabled={offline || busy} onClick={() => run('room.rematch', {})}>
           Rematch with the same crew
         </button>
       ) : (

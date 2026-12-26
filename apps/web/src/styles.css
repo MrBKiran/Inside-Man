@@ -1,22 +1,28 @@
 @import 'tailwindcss';
 
-/* Night crossing: deep water, chart-room surfaces, and three signal lamps that always mean a route. */
+/*
+ * Night crossing. The sea (scene/) is the background of everything; panels are dark glass over it,
+ * anything private is paper, and the three signal colours only ever mean a route.
+ */
 @theme {
   --color-*: initial;
-  --color-sea: #0e2130;
-  --color-deck: #173245;
-  --color-rail: #35586c;
-  --color-fog: #e6eeec;
-  --color-haze: #a3bac1;
-  --color-slip: #dfe8da;
-  --color-ink: #12242f;
-  --color-amber: #f2b632;
-  --color-blue: #6fb1ff;
-  --color-cedar: #6cc68f;
-  --color-flare: #ff8a75;
+  --color-sea: #06121c;
+  --color-deck: #0c2030;
+  --color-rail: #2b4b5f;
+  --color-fog: #eaf0ee;
+  --color-haze: #9fb8c2;
+  --color-paper: #dccda6;
+  --color-paper-shade: #c5b283;
+  --color-ink: #221d12;
+  --color-stamp: #98231c;
+  --color-amber: #f5b335;
+  --color-blue: #63a8ff;
+  --color-cedar: #5fce8e;
+  --color-flare: #ff705c;
 
   --font-display: 'Big Shoulders Variable', 'Arial Narrow', sans-serif;
   --font-sans: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
+  --font-typed: 'Courier Prime', 'Courier New', monospace;
 }
 
 html {
@@ -36,13 +42,23 @@ body {
   min-height: 100dvh;
 }
 
+/* Shown on its own only when WebGL is unavailable. */
+.sea {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100lvh;
+  background: linear-gradient(#030a11, #0f2a39 40%, #06121c 41%, #04101a);
+}
+
 @layer base {
   h1,
   h2,
   h3 {
     font-family: var(--font-display);
-    font-weight: 800;
-    line-height: 1.05;
+    font-weight: 900;
+    line-height: 1;
     text-wrap: balance;
   }
   :focus-visible {
@@ -50,7 +66,8 @@ body {
     outline-offset: 2px;
   }
   button:not(:disabled),
-  summary {
+  summary,
+  label:has(> input[type='radio']) {
     cursor: pointer;
   }
 }
@@ -61,72 +78,158 @@ body {
     align-items: center;
     justify-content: center;
     gap: 0.5rem;
-    min-height: 2.75rem;
-    padding: 0.5rem 1.1rem;
-    border-radius: 3px;
+    min-height: 3rem;
+    padding: 0.6rem 1.4rem;
     border: 1px solid var(--color-fog);
     background: var(--color-fog);
-    color: var(--color-ink);
-    font-weight: 700;
+    color: var(--color-sea);
+    font-family: var(--font-display);
+    font-size: 1.3rem;
+    font-weight: 800;
+    letter-spacing: 0.01em;
+    /* A notched corner, like a ticket stub. */
+    clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px));
+    transition:
+      translate 120ms,
+      box-shadow 200ms;
+  }
+  .button:not(:disabled):hover {
+    translate: 0 -2px;
   }
   .button:disabled {
-    opacity: 0.45;
+    opacity: 0.4;
   }
   .button-quiet {
-    background: transparent;
+    background: rgb(6 18 28 / 0.6);
     border-color: var(--color-rail);
     color: var(--color-fog);
+    clip-path: none;
   }
   .field {
     width: 100%;
-    min-height: 2.75rem;
-    padding: 0.5rem 0.75rem;
-    border-radius: 3px;
-    border: 1px solid var(--color-rail);
-    background: var(--color-sea);
+    min-height: 3rem;
+    padding: 0.5rem 0.8rem;
+    border: 0;
+    border-bottom: 2px solid var(--color-rail);
+    background: rgb(3 10 17 / 0.7);
     color: var(--color-fog);
+    font-size: 1.1rem;
+  }
+  .field:focus {
+    border-bottom-color: var(--color-fog);
+  }
+  .glass {
+    background: rgb(7 22 34 / 0.78);
+    border: 1px solid rgb(159 184 194 / 0.16);
+    backdrop-filter: blur(10px);
+    box-shadow: 0 24px 60px -30px rgb(0 0 0 / 0.8);
+  }
+  /* One choice in a row of choices, built on a real radio button. */
+  .chip {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+    padding: 0.35rem 0.85rem;
+    border: 1px solid var(--color-rail);
+    background: rgb(3 10 17 / 0.55);
+  }
+  .chip > input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: inherit;
+  }
+  .chip:has(:checked) {
+    background: var(--color-fog);
+    border-color: var(--color-fog);
+    color: var(--color-sea);
+    font-weight: 700;
+  }
+  .chip:has(:focus-visible) {
+    outline: 3px solid var(--color-fog);
+    outline-offset: 2px;
   }
   /* A lit signal lamp. Colour is always backed by the route's name. */
   .lamp {
     display: inline-block;
     flex: none;
-    width: 0.9em;
-    height: 0.9em;
+    width: 0.75em;
+    height: 0.75em;
     border-radius: 999px;
     background: currentColor;
-    box-shadow: 0 0 0.7em 0.05em currentColor;
+    box-shadow: 0 0 0.8em 0.1em currentColor;
+  }
+  .paper {
+    color: var(--color-ink);
+    background-color: var(--color-paper);
+    /* Paper grain, drawn by the browser so nothing is downloaded. */
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence baseFrequency='.85' numOctaves='3'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .27 0 0 0 0 .14 0 0 0 .22 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23g)'/%3E%3C/svg%3E");
+  }
+  .paper :focus-visible {
+    outline-color: var(--color-ink);
+  }
+  .paper .lamp {
+    box-shadow: 0 0 0 2px var(--color-ink);
+  }
+  .stamp {
+    display: inline-block;
+    padding: 0.1rem 0.7rem;
+    border: 3px solid var(--color-stamp);
+    color: var(--color-stamp);
+    font-family: var(--font-display);
+    font-size: 1.9rem;
+    font-weight: 900;
+    rotate: -4deg;
+    mix-blend-mode: multiply;
+    animation: stamp 260ms cubic-bezier(0.2, 1.6, 0.4, 1) both;
   }
 }
 
-/* The one orchestrated moment: the three lamps come on across the water. */
-.harbour .beacon {
-  animation: light-up 900ms ease-out both;
+/* A new phase announces itself once. */
+.announce {
+  animation: announce 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
-.harbour .beacon:nth-child(2) {
-  animation-delay: 350ms;
-}
-.harbour .beacon:nth-child(3) {
-  animation-delay: 700ms;
-}
-.harbour .reflection {
-  height: 3.5rem;
-  width: 0.5rem;
-  background: repeating-linear-gradient(currentColor 0 3px, transparent 3px 8px);
-  mask-image: linear-gradient(black, transparent);
-}
-@keyframes light-up {
+@keyframes announce {
   from {
     opacity: 0;
-    filter: brightness(2);
-  }
-  to {
-    opacity: 1;
-    filter: brightness(1);
+    letter-spacing: 0.18em;
+    filter: blur(8px);
   }
 }
-
-.outcome-lamp {
-  animation: light-up 1200ms ease-out both;
+.unfold {
+  animation: unfold 220ms ease-out both;
+  transform-origin: top;
+}
+@keyframes unfold {
+  from {
+    opacity: 0;
+    transform: perspective(700px) rotateX(-22deg);
+  }
+}
+@keyframes stamp {
+  from {
+    opacity: 0;
+    scale: 1.8;
+  }
+}
+.rise {
+  animation: rise 900ms ease-out both;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 18px;
+  }
+}
+.pulse {
+  animation: pulse 1s ease-in-out infinite;
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.45;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

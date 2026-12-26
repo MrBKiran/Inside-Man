@@ -27,7 +27,7 @@ export function SeatLink({ seat }: { seat: SeatCredentials }) {
   }
 
   return (
-    <section aria-label="Your seat" className="mx-auto max-w-xl space-y-3 px-4 pb-10">
+    <section aria-label="Your seat" className="mx-auto max-w-xl space-y-3 px-4 pb-10 text-center [text-shadow:0_2px_12px_rgb(0_0_0/0.9)]">
       <button type="button" className="text-haze underline" onClick={create}>
         Get my rejoin link
       </button>

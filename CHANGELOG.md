@@ -2,6 +2,7 @@
 
 ## 0.1.0 (unreleased)
 
+- New look for the web client: a moving night sea that follows the match, a sea chart for voting and results, a sealed dossier for private orders, and new start page, lobby and debrief.
 - Dropouts: after 30 seconds away the match pauses once, and a missing host is replaced by the lowest connected seat. Untimed rooms stop waiting for the missing player.
 - A restarted server pauses timed matches and gives the interrupted phase its full length back.
 - Rejoin links bring a player back to their own seat on another device.

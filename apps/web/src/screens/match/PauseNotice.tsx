@@ -13,7 +13,7 @@ export function PauseNotice({ view, match }: { view: LiveRoomView; match: MatchV
   }[match.paused!.reason];
 
   return (
-    <p role="status" className="border-4 border-fog p-4 text-lg font-bold">
+    <p role="status" className="glass rise border-2 border-fog p-4 text-center text-lg font-bold">
       {text}
     </p>
   );

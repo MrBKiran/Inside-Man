@@ -1,4 +1,5 @@
 import { ROUTES, type PlayerView, type ReportView } from '@inside-man/contracts';
+import { Radio } from 'lucide-react';
 import { RouteName } from '../../components/ui.js';
 import { describeReport, ROUTE_STYLES } from '../../lib/text.js';
 
@@ -16,18 +17,20 @@ export function ReportBoard({ reports, players }: Props) {
   ].filter((group) => group.items.length > 0);
 
   return (
-    <section aria-label="Public reports">
-      <h2 className="text-2xl">Public reports</h2>
+    <section aria-label="Public reports" className="glass p-4">
+      <h2 className="flex items-center gap-2 text-3xl">
+        <Radio aria-hidden size={24} /> Public reports
+      </h2>
       <p className="text-sm text-haze">Claims are not checked. Anyone can bluff.</p>
       {groups.length === 0 ? (
-        <p className="mt-3 text-haze">Nothing reported yet. Say it out loud, or post it here.</p>
+        <p className="mt-3 font-typed text-haze">Nothing but static. Say it out loud, or post it here.</p>
       ) : (
         groups.map((group) => (
           <div key={group.route ?? 'general'} className={`mt-3 border-l-4 pl-3 ${group.route ? ROUTE_STYLES[group.route].border : 'border-rail'}`}>
-            <h3 className="text-xl">{group.route ? <RouteName route={group.route} /> : 'This window'}</h3>
-            <ul>
+            <h3 className="text-2xl">{group.route ? <RouteName route={group.route} /> : 'This window'}</h3>
+            <ul className="font-typed">
               {group.items.map((item, index) => (
-                <li key={`${item.at}-${index}`} className="py-0.5">
+                <li key={`${item.at}-${index}`} className="rise py-0.5">
                   <span className="font-bold">{name(item.seat)}:</span> {describeReport(item.report)}
                 </li>
               ))}

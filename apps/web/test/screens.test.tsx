@@ -86,8 +86,8 @@ describe('report form', () => {
     const post = screen.getByRole('button', { name: 'Post report' }) as HTMLButtonElement;
     expect(post.disabled).toBe(true);
 
-    await user.selectOptions(screen.getByLabelText('Report'), 'cost');
-    await user.selectOptions(screen.getByLabelText('Route'), 'Cedar');
+    await user.click(screen.getByRole('radio', { name: 'Energy cost' }));
+    await user.click(screen.getByRole('radio', { name: 'Cedar' }));
     await user.type(screen.getByLabelText('Number'), '4x2');
     await user.click(post);
     expect(onSend).toHaveBeenCalledWith({ kind: 'cost', route: 'Cedar', value: 42 });

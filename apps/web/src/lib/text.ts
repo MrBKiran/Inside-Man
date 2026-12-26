@@ -9,6 +9,15 @@ export const JOB_NAMES: Record<Job, string> = {
   commander: 'Commander',
 };
 
+/** For the crew tokens, which are narrow on phones. */
+export const JOB_SHORT: Record<Job, string> = {
+  communications: 'Comms',
+  intelligence: 'Intel',
+  systems: 'Systems',
+  navigation: 'Navigator',
+  commander: 'Command',
+};
+
 export const JOB_DUTIES: Record<Job, string> = {
   communications: 'You hear the radio prefix on each route.',
   intelligence: 'You know which prefixes are valid right now.',

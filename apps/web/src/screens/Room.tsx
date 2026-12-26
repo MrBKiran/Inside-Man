@@ -91,7 +91,7 @@ function Seated({ seat, connection }: { seat: SeatCredentials; connection: RoomC
         </p>
       )}
       {becameHost && (
-        <p role="status" className="px-4 py-2 text-center font-bold">
+        <p role="status" className="glass announce mx-auto mb-3 w-fit px-5 py-2 text-center font-bold">
           You are the host now.
         </p>
       )}

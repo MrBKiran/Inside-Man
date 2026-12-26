@@ -75,6 +75,8 @@ screens/*  ->  state/room.ts (one socket per seat)  ->  server
 - The seat's token is kept in the tab, with a per-device fallback, so five tabs can hold five seats.
 - The invitation token travels after `#`, which is never sent to a server.
 - The development server proxies `/v1` and `/socket.io`, so the browser talks to one origin.
+- The backdrop (`scene/`) is one WebGL fragment shader. `screens/match/useMood.ts` picks its mood from public view fields only, so the picture can never leak a secret. It draws at most about a million pixels at 30 frames a second, holds still for reduced motion or a machine that cannot keep up, and falls back to a CSS gradient without WebGL.
+- `components/SeaChart.tsx` draws the three routes for the ballot, the result and the debrief. It is decoration: the route buttons and text carry the same information.
 
 ## What later phases must add
 

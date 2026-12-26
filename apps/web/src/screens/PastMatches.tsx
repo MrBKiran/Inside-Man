@@ -60,12 +60,14 @@ export function PastMatches({ seat }: { seat: SeatCredentials }) {
   if (matches.length === 0 && !problem) return null;
   return (
     <section aria-label="Past matches" className="mx-auto max-w-xl px-4 pb-8">
-      <h2 className="text-2xl">Past matches</h2>
+      <div className="glass p-4">
+      <h2 className="text-3xl">Past matches</h2>
       <Problem>{problem}</Problem>
       <div className="mt-2 border-t border-rail">
         {matches.map((match) => (
           <Entry key={match.number} match={match} />
         ))}
+      </div>
       </div>
     </section>
   );

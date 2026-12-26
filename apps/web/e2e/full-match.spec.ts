@@ -12,7 +12,11 @@ interface Player {
 }
 
 async function openPlayer(browser: Browser, phone: boolean): Promise<Player> {
-  const context = await browser.newContext(phone ? devices['Pixel 7'] : { viewport: { width: 1280, height: 800 } });
+  // Reduced motion keeps the backdrop to one frame per change, so five browsers stay quick.
+  const context = await browser.newContext({
+    ...(phone ? devices['Pixel 7'] : { viewport: { width: 1280, height: 800 } }),
+    reducedMotion: 'reduce',
+  });
   const page = await context.newPage();
   const errors: string[] = [];
   const received: string[] = [];
@@ -22,7 +26,9 @@ async function openPlayer(browser: Browser, phone: boolean): Promise<Player> {
 }
 
 async function shot(page: Page, name: string): Promise<void> {
-  if (shots) await page.screenshot({ path: `${shots}/${name}.png`, fullPage: true });
+  if (!shots) return;
+  await page.screenshot({ path: `${shots}/${name}.png` });
+  await page.screenshot({ path: `${shots}/${name}-full.png`, fullPage: true });
 }
 
 async function seatEveryone(browser: Browser, untimed: boolean): Promise<Player[]> {
