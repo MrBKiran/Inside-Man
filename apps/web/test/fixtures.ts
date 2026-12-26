@@ -16,6 +16,7 @@ export function match(overrides: Partial<MatchView> = {}): MatchView {
     paused: null,
     results: [],
     reports: [],
+    doneNeeded: 5,
     doneSeats: [],
     debrief: null,
     you: {

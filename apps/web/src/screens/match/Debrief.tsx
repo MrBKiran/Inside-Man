@@ -1,9 +1,16 @@
 import { ROUTES, type DebriefView, type LiveRoomView, type Seat } from '@inside-man/contracts';
-import { Link } from 'react-router';
+import type { ReactNode } from 'react';
 import { RouteName } from '../../components/ui.js';
 import { JOB_NAMES, REJECTIONS } from '../../lib/text.js';
 
-export function Debrief({ view, debrief }: { view: LiveRoomView; debrief: DebriefView }) {
+interface Props {
+  readonly view: LiveRoomView;
+  readonly debrief: DebriefView;
+  /** What to do next, shown under the last round. */
+  readonly children?: ReactNode;
+}
+
+export function Debrief({ view, debrief, children }: Props) {
   const name = (seat: Seat) => view.players.find((player) => player.seat === seat)?.name ?? `Seat ${seat}`;
   const { team, insiders } = debrief;
 
@@ -94,9 +101,7 @@ export function Debrief({ view, debrief }: { view: LiveRoomView; debrief: Debrie
         </section>
       ))}
 
-      <Link to="/" className="button">
-        Play again in a new room
-      </Link>
+      {children}
     </div>
   );
 }

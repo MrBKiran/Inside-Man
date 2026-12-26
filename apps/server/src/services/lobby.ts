@@ -13,7 +13,8 @@ export const INVITATION_MINUTES = 60;
 const MAX_OPEN_INVITATIONS = 20;
 
 async function addSeat(tx: Tx, roomId: string, seat: Seat, name: string, now: Date): Promise<void> {
-  await tx.query('INSERT INTO seats (room_id, seat, name, joined_at) VALUES ($1, $2, $3, $4)', [
+  // Not connected yet: the live connection clears `absent_since`.
+  await tx.query('INSERT INTO seats (room_id, seat, name, joined_at, absent_since) VALUES ($1, $2, $3, $4, $4)', [
     roomId,
     seat,
     name,

@@ -15,9 +15,14 @@ Authenticated calls send `Authorization: Bearer <sessionToken>`. A token belongs
 | `PUT /v1/rooms/{roomId}/ready` | seat, in lobby | `{ ready, commandId }` | 200 `{ ready }` |
 | `POST /v1/rooms/{roomId}/start` | host, five ready seats | `{ commandId }` | 200 `{ started: true }` |
 | `DELETE /v1/rooms/{roomId}/me` | seat, in lobby | | 204 |
+| `POST /v1/rooms/{roomId}/me/recovery` | seat | none | 201 `{ recoveryToken, expiresAt }` |
+| `POST /v1/rooms/{roomId}/recover` | rejoin link holder | `{ recoveryToken, commandId }` | 201 `{ roomId, seat, sessionToken }` |
+| `GET /v1/rooms/{roomId}/history` | seat | | 200 `{ matches }` |
 | `GET /health` | anyone | | 200 `{ status: "ok" }` or 503 |
 
 - An invitation works once and expires after 60 minutes. Retrying a join with the same invitation, name and `commandId` returns a new token for the same seat and revokes the earlier one.
+- A rejoin link is made by the seat's own holder, works once within 24 hours, and replaces that holder's earlier unused link. Using it revokes the seat's previous sign-in. Retrying with the same `commandId` works only until something else replaces the sign-in.
+- History lists up to 20 finished matches the caller's seat played since joining, newest first, each with its player names and debrief.
 - Names are 1 to 24 characters and unique in the room, ignoring case.
 - `RoomView` contains the lobby, everyone's public job, public results and reports, and only the caller's own allegiance, evidence card and ballot. The debrief appears once the match has ended.
 
@@ -35,6 +40,7 @@ Every command needs an acknowledgement callback and gets `{ ok: true, data }` or
 | `ballot.put` | seat, ballot | `{ phaseId, route, expectedRevision, commandId }` |
 | `phase.done` | seat, untimed rooms | `{ phaseId, commandId }` (vote first during the ballot) |
 | `room.pause`, `room.resume` | host, during a match | `{ commandId }` |
+| `room.rematch` | host, after a match | `{ commandId }` |
 
 `ballot.put` answers `{ accepted, revision }`, with a `reason` when refused.
 
@@ -51,7 +57,13 @@ One sign-in may hold three connections. A connection may send 30 commands per 10
 
 ### Phases
 
-`briefing` 20s, `discussion` 120s, `ballot` 30s, `result` 15s, then the next round. A 30s `handoff` follows round two's result, and `ended` follows round four's. Untimed rooms have no deadlines. Fewer than three ballots pauses the room (`paused.reason: "quorum"`) before one replay.
+`briefing` 20s, `discussion` 120s, `ballot` 30s, `result` 15s, then the next round. A 30s `handoff` follows round two's result, and `ended` follows round four's. Untimed rooms have no deadlines; `match.doneNeeded` says how many must send `phase.done`. Fewer than three ballots pauses the room before one replay.
+
+### Pauses and dropouts
+
+`paused.reason` is `host`, `quorum`, `disconnect` or `restart`. Only the host resumes, and a resume issues a new `phaseId`.
+
+A seat with no live connection has 30 seconds to return. Then a running match pauses (once per absence) and, if the seat was the host's, the lowest connected seat becomes host. A dead network is noticed within about 20 seconds. After a server restart timed matches are paused with the full phase length remaining.
 
 ## Errors
 
@@ -61,7 +73,7 @@ One sign-in may hold three connections. A connection may send 30 commands per 10
 | --- | --- |
 | 400 | `invalid-request` |
 | 401 | `unauthorized` |
-| 403 | `forbidden`, `forbidden-origin`, `invalid-invitation` |
+| 403 | `forbidden`, `forbidden-origin`, `invalid-invitation`, `invalid-recovery` |
 | 404 | `not-found` |
 | 409 | `room-full`, `name-taken`, `wrong-state`, `not-ready`, `command-reused`, `stale-phase` |
 | 429 | `rate-limited`, `too-many-invitations`, `too-many-reports` |

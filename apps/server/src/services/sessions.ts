@@ -33,6 +33,15 @@ export async function createSession(
   return { id, token };
 }
 
+/** Keeps a room's live sign-ins good for another full day, so a rematch does not expire midway. */
+export async function extendSessions(tx: Tx, roomId: string, now: Date): Promise<void> {
+  await tx.query(
+    `UPDATE sessions SET expires_at = greatest(expires_at, $2::timestamptz)
+     WHERE room_id = $1 AND revoked_at IS NULL AND expires_at > $3`,
+    [roomId, new Date(now.getTime() + SESSION_HOURS * 3_600_000), now],
+  );
+}
+
 /** The only way a request obtains a seat: the client never states which seat it is. */
 export async function authenticate(tx: Tx, roomId: string, token: string, now: Date): Promise<Session> {
   const { rows } = await tx.query<Session>(

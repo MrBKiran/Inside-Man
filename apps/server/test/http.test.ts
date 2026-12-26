@@ -90,7 +90,7 @@ describeDb('HTTP API', () => {
         ['match', 'players', 'roomId', 'seat', 'serverTime', 'status', 'untimed'],
       );
       expect(Object.keys(view.match!).sort()).toEqual(
-        ['attempt', 'debrief', 'doneSeats', 'endsAt', 'paused', 'phase', 'phaseId', 'reports', 'results', 'round', 'status', 'you'],
+        ['attempt', 'debrief', 'doneNeeded', 'doneSeats', 'endsAt', 'paused', 'phase', 'phaseId', 'reports', 'results', 'round', 'status', 'you'],
       );
       expect(Object.keys(view.match!.you).sort()).toEqual(['allegiance', 'ballot', 'card']);
       expect(view.match!.you.card!.job).toBe(view.players[index]!.job);

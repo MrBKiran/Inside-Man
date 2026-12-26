@@ -22,14 +22,17 @@ import { asSeat } from '../services/commands.js';
 import type { Deps } from '../services/deps.js';
 import { AppError } from '../services/errors.js';
 import type { RoomEvents } from '../services/events.js';
-import { castBallot, startMatch, submitReport } from '../services/gameplay.js';
+import { castBallot, rematch, startMatch, submitReport } from '../services/gameplay.js';
 import { setReady } from '../services/lobby.js';
 import { markDone, pauseMatch, resumeMatch } from '../services/phases.js';
+import { setPresence } from '../services/presence.js';
 import { getSessionViews } from '../services/views.js';
 import { WindowLimiter } from './limiter.js';
 
 export const MAX_SOCKETS_PER_SESSION = 3;
 const COMMANDS_PER_10_SECONDS = 30;
+/** A silent connection is noticed within about 20 seconds; the reconnect grace starts after that. */
+const PING_MS = 10_000;
 
 interface SocketData {
   roomId: string;
@@ -75,6 +78,8 @@ export function attachGateway(
       decide(null, origin === undefined || allowed.includes(origin));
     },
     maxHttpBufferSize: 4096,
+    pingInterval: PING_MS,
+    pingTimeout: PING_MS,
     serveClient: false,
   });
   const connections = new WindowLimiter(options.connectionsPerMinute ?? 60, 60_000);
@@ -113,31 +118,48 @@ export function attachGateway(
     }
   }
 
-  /** One push per room at a time, so a newer view can never be overtaken by an older one. */
-  const pushing = new Map<string, { again: boolean; done: Promise<void> }>();
-  function publish(roomId: string): void {
-    if (closed) return;
-    const running = pushing.get(roomId);
-    if (running) {
-      running.again = true;
-      return;
-    }
-    const job = { again: false, done: Promise.resolve() };
-    pushing.set(roomId, job);
-    job.done = (async () => {
-      try {
-        do {
-          job.again = false;
-          await push(roomId);
-        } while (job.again && !closed);
-      } catch (error) {
-        log.error({ reason: (error as Error).message, roomId }, 'could not send room state');
-      } finally {
-        pushing.delete(roomId);
+  const running = new Set<Promise<void>>();
+  /** One run of `work` per room at a time. A call during a run makes it go round once more. */
+  function oneAtATime(failure: string, work: (roomId: string) => Promise<void>): (roomId: string) => void {
+    const jobs = new Map<string, { again: boolean }>();
+    return (roomId) => {
+      if (closed) return;
+      const current = jobs.get(roomId);
+      if (current) {
+        current.again = true;
+        return;
       }
-    })();
+      const job = { again: false };
+      jobs.set(roomId, job);
+      const done = (async () => {
+        try {
+          do {
+            job.again = false;
+            await work(roomId);
+          } while (job.again && !closed);
+        } catch (error) {
+          log.error({ reason: (error as Error).message, roomId }, failure);
+        } finally {
+          jobs.delete(roomId);
+        }
+      })();
+      void done.finally(() => running.delete(done));
+      running.add(done);
+    };
   }
+
+  // One push at a time means a newer view can never be overtaken by an older one.
+  const publish = oneAtATime('could not send room state', push);
   const unsubscribe = deps.events.subscribe(publish);
+  // Reads the sockets when it runs, so a quick drop and return cannot be recorded in the wrong order.
+  const presenceChanged = oneAtATime('could not record who is connected', async (roomId) => {
+    try {
+      await setPresence(deps, roomId, [...new Set(socketsIn(roomId).map((socket) => socket.data.seat))]);
+    } finally {
+      // A new connection still gets its view if the record could not be written.
+      publish(roomId);
+    }
+  });
 
   io.use((socket, next) => {
     const forwarded = options.trustProxy ? socket.handshake.headers['x-forwarded-for'] : undefined;
@@ -203,9 +225,10 @@ export function attachGateway(
     on('phase.done', phaseRequest, (input) => markDone(deps, roomId, token, input));
     on('room.pause', commandRequest, (input) => pauseMatch(deps, roomId, token, input));
     on('room.resume', commandRequest, (input) => resumeMatch(deps, roomId, token, input));
+    on('room.rematch', commandRequest, (input) => rematch(deps, roomId, token, input));
 
-    socket.on('disconnect', () => publish(roomId));
-    publish(roomId);
+    socket.on('disconnect', () => presenceChanged(roomId));
+    presenceChanged(roomId);
   });
 
   return {
@@ -215,7 +238,7 @@ export function attachGateway(
       io.disconnectSockets(true);
       // Closes the engine only: Fastify owns the HTTP server underneath.
       io.engine.close();
-      await Promise.all([...pushing.values()].map((job) => job.done));
+      await Promise.all(running);
     },
   };
 }

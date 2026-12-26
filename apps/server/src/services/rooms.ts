@@ -14,6 +14,8 @@ export interface OccupiedSeat {
   readonly seat: Seat;
   readonly name: string;
   readonly ready: boolean;
+  /** Past the reconnect grace. */
+  readonly gone: boolean;
 }
 
 /**
@@ -30,7 +32,7 @@ export async function lockRoom(tx: Tx, roomId: string, mode: 'UPDATE' | 'SHARE' 
 
 export async function listSeats(tx: Tx, roomId: string): Promise<OccupiedSeat[]> {
   const { rows } = await tx.query<OccupiedSeat>(
-    'SELECT seat, name, ready FROM seats WHERE room_id = $1 ORDER BY seat',
+    'SELECT seat, name, ready, gone FROM seats WHERE room_id = $1 ORDER BY seat',
     [roomId],
   );
   return rows;

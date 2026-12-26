@@ -2,7 +2,7 @@
 
 A five-player psychological strategy game. The team picks a rescue route from split evidence while one secret insider gains by misleading them. The insider changes after round two.
 
-**Status:** Phases 1 to 4. Five people can play a whole match in their browsers on one computer or home network. It is not hosted yet, and recovery from a player or host who drops out is Phase 5. See [Project_State.md](Project_State.md).
+**Status:** Phases 1 to 5. Five people can play a whole match in their browsers on one computer or home network, survive dropouts and play a rematch. It is not hosted yet (Phase 6). See [Project_State.md](Project_State.md).
 
 ## Requirements
 
@@ -24,7 +24,7 @@ npm ci
 Copy-Item .env.example .env
 npm run db:up                         # PostgreSQL on localhost:5433
 npm run check                         # build, typecheck, all tests
-npm run db:migrate
+npm run db:migrate                    # run again after pulling new code
 npm start                             # the game server, on port 3000
 ```
 
@@ -37,6 +37,8 @@ npm run web                           # open http://localhost:5173
 ### Playing
 
 Create a room, then press **Create invitation link** once for each of the other four people. To try it alone, open each link in a new tab.
+
+If someone drops out, the match pauses after 30 seconds and the host can resume with or without them. If it was the host, the next connected seat takes over. To move to another device, press **Get my rejoin link** and open that link there; it works once, for that seat only. A player who lost their device without saving a link cannot get the seat back.
 
 For phones on the same Wi-Fi, find this computer's address (`ipconfig`, "IPv4 Address", for example `192.168.1.20`), add this line to `.env`, restart `npm start`, and run `npm run web:lan` instead of `npm run web`:
 
