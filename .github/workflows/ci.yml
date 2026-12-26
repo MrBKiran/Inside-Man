@@ -78,3 +78,30 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run e2e
+
+  # The production containers start from nothing, answer over HTTPS, and survive a restore.
+  containers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Start the production stack
+        run: |
+          echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" > .env.production
+          npm run prod:up
+      - name: Check HTTPS, health and the security policy
+        run: |
+          curl -fsSk https://localhost/health
+          curl -fsSk -D - -o /dev/null https://localhost/ | grep -i '^content-security-policy'
+      - name: Back up and restore
+        run: |
+          curl -fsSk -X POST https://localhost/v1/rooms -H 'content-type: application/json' -d '{"name":"CI"}' -o /dev/null
+          npm run prod:backup
+          npm run prod:restore -- backups/inside-man-*.dump --yes
+          curl -fsSk https://localhost/health
+          test "$(docker compose --env-file .env.production -f docker-compose.prod.yml exec -T db psql -U inside_man -d inside_man -Atc 'select count(*) from rooms')" = 1
+      - name: Logs
+        if: failure()
+        run: docker compose --env-file .env.production -f docker-compose.prod.yml logs

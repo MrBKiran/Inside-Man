@@ -13,6 +13,7 @@ const app = await buildServer(
   {
     allowedOrigins: config.ALLOWED_ORIGINS,
     trustProxy: config.TRUST_PROXY,
+    ...(config.WEB_DIR === undefined ? {} : { webDir: config.WEB_DIR }),
     logger: { level: config.LOG_LEVEL },
   },
 );

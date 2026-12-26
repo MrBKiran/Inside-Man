@@ -1,0 +1,12 @@
+# HTTPS in front of the game. A public domain gets a free certificate by itself; "localhost" or a
+# network address gets one from Caddy's own authority, which browsers warn about.
+{
+	# Browsers opening a bare address send no server name.
+	default_sni {$SITE_ADDRESS}
+}
+
+{$SITE_ADDRESS} {
+	encode gzip
+	# Caddy replaces any X-Forwarded-For the visitor sent, and passes WebSockets through.
+	reverse_proxy app:3000
+}

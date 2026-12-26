@@ -42,7 +42,7 @@ realtime/scheduler.ts->
 - Player commands are saved as receipts keyed by session and command ID. A retry gets the stored response; the same ID with another payload is refused.
 - Resolving round two draws and stores the second insider in the same transaction. It is not shown until the handoff.
 - `views.ts` builds each seat's view field by field. A test fixes the exact list of fields.
-- Tokens are random 256-bit values; only SHA-256 hashes are stored. Sessions are bearer tokens rather than cookies, so there is no cross-site request forgery surface; the web client must therefore guard against script injection (content security policy, Phase 6).
+- Tokens are random 256-bit values; only SHA-256 hashes are stored. Sessions are bearer tokens rather than cookies, so there is no cross-site request forgery surface; script injection is guarded against by the content security policy.
 
 ## Live play
 
@@ -78,9 +78,17 @@ screens/*  ->  state/room.ts (one socket per seat)  ->  server
 - The backdrop (`scene/`) is one WebGL fragment shader. `screens/match/useMood.ts` picks its mood from public view fields only, so the picture can never leak a secret. It draws at most about a million pixels at 30 frames a second, holds still for reduced motion or a machine that cannot keep up, and falls back to a CSS gradient without WebGL.
 - `components/SeaChart.tsx` draws the three routes for the ballot, the result and the debrief. It is decoration: the route buttons and text carry the same information.
 
-## What later phases must add
+## Production
 
-- Deletion of expired secret records (Phase 6).
+```
+browser --HTTPS--> Caddy --> app (API, live play, built client) --> PostgreSQL
+```
+
+- One image holds the server and the built client (`Dockerfile`); `docker-compose.prod.yml` adds the database and Caddy. Only Caddy publishes ports.
+- `http/client.ts` reads the client into memory at start-up and serves exact names only. Other non-server addresses get `index.html`.
+- `http/security.ts` sets a content security policy that allows only this origin, plus `data:` images. The client must not add inline scripts, injected style elements or third-party files.
+- With `TRUST_PROXY`, only the connecting proxy is believed about the visitor's address, so a forged `X-Forwarded-For` does not avoid rate limits.
+- `services/retention.ts` deletes a room, with everything in it, once no sign-in, invitation or rejoin link can open it. The scheduler runs it hourly.
 
 ## Toolchain
 
