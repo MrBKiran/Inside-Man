@@ -13,6 +13,8 @@ const STATUS: Record<AppErrorCode, number> = {
   'not-ready': 409,
   'command-reused': 409,
   'too-many-invitations': 429,
+  'stale-phase': 409,
+  'too-many-reports': 429,
 };
 
 export function errorBody(code: string, message: string): ErrorBody {

@@ -1,14 +1,14 @@
 import { loadConfig } from './config.js';
 import { assertSchemaCurrent } from './db/migrator.js';
 import { createPool } from './db/pool.js';
-import { buildApp } from './http/app.js';
+import { buildServer } from './server.js';
 import { cryptoRandom } from './services/deps.js';
 
 const config = loadConfig(process.env);
 const db = createPool(config.DATABASE_URL);
 await assertSchemaCurrent(db);
 
-const app = await buildApp(
+const app = await buildServer(
   { db, now: () => new Date(), random: cryptoRandom },
   {
     allowedOrigins: config.ALLOWED_ORIGINS,

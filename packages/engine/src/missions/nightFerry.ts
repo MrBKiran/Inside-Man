@@ -24,6 +24,7 @@ export const NIGHT_FERRY: Mission = {
       budget: 7,
       minutes: [8, 9, 11],
       limit: 9,
+      power: { energy: 9, reserve: 2 },
     },
     {
       prefixes: ['K', 'M', 'M'],
@@ -32,6 +33,7 @@ export const NIGHT_FERRY: Mission = {
       budget: 7,
       minutes: [6, 8, 10],
       limit: 9,
+      power: { energy: 9, reserve: 2 },
     },
     {
       prefixes: ['M', 'K', 'K'],
@@ -40,6 +42,7 @@ export const NIGHT_FERRY: Mission = {
       budget: 7,
       minutes: [6, 8, 10],
       limit: 12,
+      power: { energy: 9, reserve: 2 },
     },
   ],
 };

@@ -7,7 +7,9 @@ export type AppErrorCode =
   | 'wrong-state'
   | 'not-ready'
   | 'command-reused'
-  | 'too-many-invitations';
+  | 'too-many-invitations'
+  | 'stale-phase'
+  | 'too-many-reports';
 
 /** An expected refusal. Its message is safe to show to the player. */
 export class AppError extends Error {

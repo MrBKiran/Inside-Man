@@ -7,8 +7,8 @@ One authoritative Node.js service decides everything. Browsers receive an explic
 | Path | Contents | Added in |
 | --- | --- | --- |
 | `packages/engine` | Pure rules. No React, HTTP, Socket.IO, database, clock or ambient randomness. Server-only. | Phase 1 (done) |
-| `packages/contracts` | Client-safe types and Zod schemas | Phase 2 (started) |
-| `apps/server` | Fastify, PostgreSQL, sessions, view builders; Socket.IO and timers in Phase 3 | Phase 2 (done) |
+| `packages/contracts` | Client-safe types and Zod schemas | Phase 2 and 3 (done) |
+| `apps/server` | Fastify, PostgreSQL, sessions, view builders, Socket.IO, phase clock | Phase 3 (done) |
 | `apps/web` | React and Vite client. May import `contracts`, never `engine`. | Phase 4 |
 
 ## Engine
@@ -31,24 +31,33 @@ startMatch -> round-open --closeRound--> round-open | handoff | completed
 ## Server
 
 ```
-http/routes.ts  ->  services/*  ->  engine (rules)  +  matchStore.ts  ->  PostgreSQL
+http/routes.ts       ->
+realtime/gateway.ts  ->  services/*  ->  engine (rules)  +  matchStore.ts  ->  PostgreSQL
+realtime/scheduler.ts->
 ```
 
-- Transport code only parses and replies. Socket.IO will call the same services.
+- Transport code only authenticates, validates and replies.
 - Every write runs in one transaction that first locks the room row, so changes to a room are serial across processes. Database constraints back this up: one ballot per round attempt and seat, one result per round, one score row per seat per result, one live session per seat, one live match per room.
 - No game state is held in memory. `loadMatch` rebuilds the engine's `MatchState` from rows, so a restart changes nothing.
 - Player commands are saved as receipts keyed by session and command ID. A retry gets the stored response; the same ID with another payload is refused.
-- `closeRound` and `openNextRound` are server-only commands, each safe to repeat. Nothing calls them outside tests until Phase 3 adds timers.
-- Resolving round two draws and stores the second insider in the same transaction.
+- Resolving round two draws and stores the second insider in the same transaction. It is not shown until the handoff.
 - `views.ts` builds each seat's view field by field. A test fixes the exact list of fields.
 - Tokens are random 256-bit values; only SHA-256 hashes are stored. Sessions are bearer tokens rather than cookies, so there is no cross-site request forgery surface; the web client must therefore guard against script injection (content security policy, Phase 6).
 
+## Live play
+
+- `services/phases.ts` owns the phase order. Each step names the phase it leaves, so a repeat does nothing.
+- The scheduler asks the database four times a second for phases past their deadline. No timer lives only in memory, so a restart loses none.
+- After a commit, services publish the room ID on `RoomEvents`. The gateway then reads one snapshot and sends each socket its own view. Nothing secret is ever broadcast to a room.
+- Pushes for one room run one at a time, so an older view cannot arrive after a newer one.
+- A push re-checks each session, which disconnects replaced, departed and expired sign-ins.
+- `RoomEvents` and the rate limits are in memory, so live play needs a single server process.
+
 ## What later phases must add
 
-- Socket.IO with authentication, per-seat evidence cards, public reports and the debrief, with socket payload tests.
-- Server timers for briefing, discussion, ballot, result and handoff. Until then one deadline covers a whole round, and ballots are accepted from the moment it opens.
-- Require five connected seats at each briefing, pause and resume, reconnect grace, host migration during a match, rematch.
-- Deletion of expired secret records.
+- The web client (Phase 4).
+- Reconnect grace with automatic pause, host migration during a match, rematch and seat recovery (Phase 5).
+- Deletion of expired secret records (Phase 6).
 
 ## Toolchain
 
