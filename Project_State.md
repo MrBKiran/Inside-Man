@@ -1,8 +1,8 @@
 # Project state
 
-Updated 2026-12-27 (hosting).
+Updated 2026-12-27.
 
-**Phase:** 6, release. **Milestone:** 07, free hosting and usage counts, on `render-hosting` (pull request not yet merged). Phases 1-6 and the cinematic start page are merged.
+**Phase:** 6, release. **Milestone:** 08, audit gaps, on `release-gaps` (pull request not yet merged). Phases 1-6, the cinematic start page and free hosting are merged. The game is live at https://inside-man.onrender.com.
 
 ## Completed
 - Phase 1 (merged): rules engine for Night Ferry A, B and C.
@@ -10,13 +10,15 @@ Updated 2026-12-27 (hosting).
 - Phase 3 (merged): Socket.IO gateway, per-seat views, phase clock, pause, quorum replay, debrief.
 - Phase 4 (merged): React client for the whole journey from room creation to debrief.
 - Phase 5 (merged): reconnect grace and pause, host migration, restart recovery, rejoin links, rematch, match history, client error screen.
-- Phase 6: the server serves the client with security headers, Docker image and production compose with HTTPS, room deletion, backup and restore, deployment and playtest guides, container CI job.
+- Phase 6 (merged): the server serves the client with security headers, Docker image and production compose with HTTPS, room deletion, backup and restore, deployment and playtest guides, container CI job.
+- Hosting (merged): Render free, Neon and PostHog usage counts. A scripted five-player untimed match finished on the live site.
+- Audit gaps: round-by-round points in the debrief, a two-rooms-at-once test, update, backup, restore and rollback steps for Render and Neon.
 
 ## In progress
-Hosting on Render free with Neon free and PostHog (`docs/DEPLOYMENT.md`). The code is ready; the owner creates the accounts.
+Nothing.
 
 ## Pending
-First deployment, pilot matches (docs/PLAYTEST.md), checks on real devices. See TODO.md.
+Pilot matches (docs/PLAYTEST.md) and checks on real devices. See TODO.md.
 
 ## Stack
 Node 24 LTS (>= 22.22.2), TypeScript 7.1, Vitest 5, npm workspaces, Fastify 5, Socket.IO 4.8, pg 8, Zod 4, PostgreSQL 18 (16 also tested), React 19, Vite 8, Tailwind 4, React Router 8, Zustand 5, Lucide, Playwright 1.66.
@@ -50,7 +52,7 @@ Node 24 LTS (>= 22.22.2), TypeScript 7.1, Vitest 5, npm workspaces, Fastify 5, S
 - Only the directly connected proxy is trusted for the client address (Fastify 5 rejects hop counts).
 
 ## Recently modified
-`apps/web/src/{screens,components,styles.css}`, `apps/server/src/{http,services/retention.ts,purge.ts}`, `Dockerfile`, `docker-compose.prod.yml`, `deploy/`, `scripts/`, CI, docs.
+`packages/contracts`, `apps/server/src/services/views.ts`, `apps/web/src/screens/match/Debrief.tsx`, tests, `scripts/restore-database.sh`, docs.
 
 ## Database migrations
 `001_init.sql`, `002_live_play.sql`, `003_recovery.sql`. Run `npm run db:migrate` after pulling. 003 was applied over a Phase 4 database with a match in progress.
@@ -60,19 +62,20 @@ None known.
 
 ## Tests performed
 2026-12-27 IST, Linux container:
-- `npm run check`: 371 tests passed (Node 22.24, PostgreSQL 16).
-- `npm run e2e`: 4 five-browser tests passed against the production server with the security policy on.
-- Production containers built from a clean copy (Node 24, PostgreSQL 18, Caddy): the same 4 tests passed over HTTPS; backup, delete all rooms, restore returned every row; restart paused running matches; a forged `X-Forwarded-For` did not avoid the room creation limit.
+- `npm run check` and `npm run e2e` on `release-gaps`: 396 tests and 4 five-browser tests passed.
+- Hosted backup and restore commands against a local PostgreSQL 18: rows came back, a later table was removed, and a damaged backup changed nothing.
+- Earlier: production containers over HTTPS passed the five-browser tests, backup and restore.
+- Live site: a scripted five-player untimed match reached the debrief.
 
 ## Unverified
-The new CI container job until it runs on GitHub. Production containers on Windows Docker Desktop. A public domain with a Let's Encrypt certificate. Network-address certificates on phones. Real phones, Safari and Firefox. Sound on real devices. Screen readers. A quorum replay in a real browser (covered by server and component tests). The animated sea, the 3D table and cards on real graphics hardware and phones (frame rate, battery). Game balance with real people.
+On the live site: a timed match, dropping out and rejoining. Backup and restore against Neon itself, and a Render rollback. The PowerShell forms of the hosted commands on Windows. Production containers on Windows Docker Desktop. Real phones, Safari and Firefox. Sound on real devices. Screen readers and colour contrast. A quorum replay in a real browser (covered by server and component tests). The animated sea, the 3D table and cards on real hardware (frame rate, battery). Game balance with real people.
 
 ## Remaining risks
-- The GitHub repository is public, so anyone can read the answers. Make it private, or write unpublished decks before real play.
+- The answers are in the repository. Keep it private, or write unpublished decks before making it public.
 - A player who loses their device without having saved a rejoin link cannot get the seat back; the others can play on.
 - A host who leaves the browser in the background for about a minute hands the role to the next connected player.
 - There are only three decks. A fourth match in one room repeats one.
 - Rate limits are per address and held in memory, so one server process only.
 
 ## Next task
-Merge `render-hosting`, create the accounts, deploy, then check `/health`, a five-player game over the public address and the events in PostHog. Then record three pilot matches.
+Merge `release-gaps`, then record three pilot matches with real groups on the live site.

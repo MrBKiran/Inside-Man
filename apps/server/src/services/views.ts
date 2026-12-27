@@ -78,6 +78,7 @@ export function debriefView(state: MatchState): DebriefView {
         validPrefixes: round.valid,
         budget: round.budget,
         limit: round.limit,
+        scores: result.scores.map(({ seat, earned, available }) => ({ seat, earned, available })),
         evidence: result.evidence,
       };
     }),

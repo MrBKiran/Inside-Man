@@ -56,6 +56,51 @@ Open `https://<your address>/health` yourself after a deploy. It answers `{"stat
 
 Do not run a second instance: live updates and rate limits are held in one server's memory.
 
+### Updating
+
+Merging to `main` deploys the new version. The server applies any new migration as it starts, and running matches pause until their host resumes them. Back up first if the change adds a file under `apps/server/migrations`.
+
+### Backing up (Neon)
+
+You need Docker Desktop. In Neon, click **Connect**, turn **Connection pooling** off, and copy the connection string. Then, from the repository folder in PowerShell:
+
+```powershell
+$db = Read-Host "Neon connection string"   # keeps the password out of your command history
+docker run --rm -v "${PWD}/backups:/backups" postgres:18-alpine pg_dump -d $db -Fc -f /backups/neon.dump
+```
+
+Rename `backups/neon.dump` if you want to keep more than one. It holds players' names, roles and ballots, so delete it once you no longer need it. Git ignores the folder.
+
+### Restoring
+
+Do this when nobody is playing: it replaces everything in the database. Set `$db` as above, then run:
+
+```powershell
+docker run --rm -e "DB=$db" -v "${PWD}/backups:/backups" -v "${PWD}/scripts:/scripts:ro" postgres:18-alpine sh /scripts/restore-database.sh
+```
+
+To restore a file with another name, add it at the end, such as `/backups/before-update.dump`.
+
+It runs as one transaction, so a failure leaves the database as it was. Afterwards restart the service in Render (**Manual Deploy > Restart service**).
+
+Without a backup file, Neon can also take the database back to any moment in the last 6 hours from its console ([instant restore](https://neon.com/docs/introduction/backups)).
+
+### Rolling back
+
+In Render, open the service's **Deploys** page, click **Rollback** beside the last good deploy, then **Rollback to this deploy**. Render keeps a free service's old builds for only 7 days. After that, use **Manual Deploy > Deploy a specific commit**.
+
+A rollback turns automatic deploys off. Once the fix is merged, set **Settings > Auto-Deploy** back to **On Commit**.
+
+Migrations only go forwards. If the version you are leaving added one, also restore the backup you took before it.
+
+### Deleting one room
+
+Rooms delete themselves after a day. To delete one sooner, take its ID from the address bar (`/room/<id>`), set `$db` as above and run:
+
+```powershell
+docker run --rm postgres:18-alpine psql $db -c "DELETE FROM rooms WHERE id = '<room id>'"
+```
+
 ## 1. Decide where it runs
 
 | `SITE_ADDRESS` | Who can play | Certificate | Cost |

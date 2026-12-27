@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import type { DebriefView, Seat } from '@inside-man/contracts';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -138,5 +139,44 @@ describe('debrief', () => {
     expect(screen.getByRole('heading', { name: 'Match abandoned' })).toBeTruthy();
     expect(screen.getByRole('region', { name: 'Insiders' }).textContent).toContain('Dina');
     expect(screen.queryByText('Rounds 3 and 4:')).toBeNull();
+  });
+
+  it('breaks the points down round by round and marks who was the insider', () => {
+    const round = (number: number, success: boolean, scores: [number, number, number][]) => ({
+      round: number,
+      attempt: 1,
+      chosenRoute: 'Blue',
+      correctRoute: success ? 'Blue' : 'Amber',
+      success,
+      tied: false,
+      tally: { Amber: 0, Blue: 5, Cedar: 0 },
+      validPrefixes: ['K'],
+      budget: 7,
+      limit: 9,
+      evidence: [],
+      scores: scores.map(([seat, earned, available]) => ({ seat: seat as Seat, earned, available })),
+    }) as const;
+    const debrief: DebriefView = {
+      ranked: true,
+      team: { correctRoutes: 1, rescued: false },
+      jobs: { 1: 'communications', 2: 'intelligence', 3: 'systems', 4: 'navigation', 5: 'commander' },
+      insiders: { first: 4, second: 1 },
+      rounds: [
+        round(2, false, [[1, 0, 1], [4, 2, 2]]),
+        round(3, true, [[1, 0, 2], [4, 1, 1]]),
+      ],
+      players: [],
+    };
+    render(
+      <MemoryRouter>
+        <Debrief view={view(match({ phase: 'ended', debrief }))} debrief={debrief} />
+      </MemoryRouter>,
+    );
+    const points = (number: number) =>
+      within(screen.getByRole('list', { name: `Points in round ${number}` }))
+        .getAllByRole('listitem')
+        .map((item) => item.textContent);
+    expect(points(2)).toEqual(['Ada 0 of 1', 'Dina (insider) 2 of 2']);
+    expect(points(3)).toEqual(['Ada (insider) 0 of 2', 'Dina 1 of 1']);
   });
 });

@@ -82,6 +82,9 @@ jobs:
   # The production containers start from nothing, answer over HTTPS, and survive a restore.
   containers:
     runs-on: ubuntu-latest
+    env:
+      # Runners sometimes already have something on port 443, so this job publishes other ports.
+      ORIGIN: https://localhost:8443
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -90,17 +93,19 @@ jobs:
       - name: Start the production stack
         run: |
           echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" > .env.production
+          printf 'HTTP_PORT=8080\nHTTPS_PORT=8443\nPUBLIC_ORIGIN=%s\n' "$ORIGIN" >> .env.production
           npm run prod:up
       - name: Check HTTPS, health and the security policy
         run: |
-          curl -fsSk https://localhost/health
-          curl -fsSk -D - -o /dev/null https://localhost/ | grep -i '^content-security-policy'
+          # Caddy counts as running a moment before it can answer over HTTPS.
+          curl -fsSk --retry 15 --retry-delay 2 --retry-all-errors "$ORIGIN/health"
+          curl -fsSk -D - -o /dev/null "$ORIGIN/" | grep -i '^content-security-policy'
       - name: Back up and restore
         run: |
-          curl -fsSk -X POST https://localhost/v1/rooms -H 'content-type: application/json' -d '{"name":"CI"}' -o /dev/null
+          curl -fsSk -X POST "$ORIGIN/v1/rooms" -H 'content-type: application/json' -d '{"name":"CI"}' -o /dev/null
           npm run prod:backup
           npm run prod:restore -- backups/inside-man-*.dump --yes
-          curl -fsSk https://localhost/health
+          curl -fsSk "$ORIGIN/health"
           test "$(docker compose --env-file .env.production -f docker-compose.prod.yml exec -T db psql -U inside_man -d inside_man -Atc 'select count(*) from rooms')" = 1
       - name: Logs
         if: failure()
